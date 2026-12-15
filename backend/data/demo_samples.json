@@ -1,0 +1,116 @@
+[
+  {
+    "id": "DEMO_01",
+    "title": "案例1：旧图新用 / 异地嫁接（暴雨救援）",
+    "tag": "脱离语境失实",
+    "tag_type": "inconsistent",
+    "image_url": "/static/samples/sample_flood_metro.jpg",
+    "image_file": "sample_flood_metro.jpg",
+    "caption": "【突发】2026年8月18日强台风正面登陆上海，陆家嘴地铁站出口严重内涝倒灌，大量私家车被淹，救援人员正划橡皮艇紧急转移受困市民！",
+    "ground_truth": "INCONSISTENT",
+    "expected_feature": "时间与地点双重错位：2021年河南郑州暴雨救援历史照片被嫁接至2026年上海台风谣言",
+    "local_visual_profile": {
+      "summary": "阴雨天气下的现代城市主干道发生严重内涝，浑浊积水没过轿车车轮，四名身穿橙色救生衣与红色头盔的救援人员在水中推拉一艘橘红色冲锋舟转移老人与儿童，右侧可见弧形玻璃顶地铁站出入口及防汛沙袋，左侧有高架轨道与公交车。",
+      "entities": ["消防救援人员", "橘红色冲锋舟", "受困市民", "玻璃顶地铁出入口", "被淹私家车", "高架桥"],
+      "scene": "中国北方或中原典型现代城市宽阔主干道暴雨内涝救援现场",
+      "ocr_text": ["地铁出入口模糊站牌", "公交车LED灯牌"],
+      "time_weather_cues": "白天阴沉暴雨天气，积水浑浊深厚",
+      "location_cues": "典型内地城市玻璃拱顶地铁站口与宽阔高架干道，未见上海陆家嘴标志性超高层天际线"
+    }
+  },
+  {
+    "id": "DEMO_02",
+    "title": "案例2：航天发射实景（图文一致）",
+    "tag": "图文一致",
+    "tag_type": "consistent",
+    "image_url": "/static/samples/sample_rocket_launch.jpg",
+    "image_file": "sample_rocket_launch.jpg",
+    "caption": "2025年11月，大型白色运载火箭在海南文昌滨海航天发射场顺利点火升空，发射塔架周边被热带椰林与蔚蓝海岸线环绕，现场腾起壮观的白色导流烟云。",
+    "ground_truth": "CONSISTENT",
+    "expected_feature": "人物/主体、滨海椰林地理特征、事件内容与外部权威档案高度吻合",
+    "local_visual_profile": {
+      "summary": "晴朗蓝天下，一枚白色多芯级大型运载火箭正从滨海发射塔架垂直点火升空，尾部喷出炽烈橙白色火焰并在导流槽两侧产生庞大白色烟云；前景与周边可见茂密热带椰林、水塘和远方开阔海岸线。",
+      "entities": ["白色大型运载火箭", "发射塔架", "避雷塔", "热带椰林", "海岸线"],
+      "scene": "低纬度滨海航天发射场火箭点火升空瞬间",
+      "ocr_text": [],
+      "time_weather_cues": "晴朗白天，光线充足，天空澄澈蔚蓝",
+      "location_cues": "热带椰林植被与紧邻大海的滨海航天发射场，符合海南文昌航天发射场地理特征"
+    }
+  },
+  {
+    "id": "DEMO_03",
+    "title": "案例3：主体与事件张冠李戴（港口火灾冒充大桥坍塌）",
+    "tag": "脱离语境失实",
+    "tag_type": "inconsistent",
+    "image_url": "/static/samples/sample_bridge_fire.jpg",
+    "image_file": "sample_bridge_fire.jpg",
+    "caption": "刚刚！广州猎德大桥昨晚突发多车连环爆炸起火，火光冲天浓烟滚滚，桥面结构疑似局部坍塌，多辆消防车已封锁现场！",
+    "ground_truth": "INCONSISTENT",
+    "expected_feature": "视觉主体（港口集装箱仓库+岸桥吊机）与配文声称的“广州猎德大桥坍塌”严重冲突，且外部证据证实猎德大桥并无火情",
+    "local_visual_profile": {
+      "summary": "黄昏暮色下，一座低矮钢结构工业物流仓库发生剧烈火灾，明火与大片滚滚浓黑烟柱升向天空；多辆红色消防云梯车正架设水枪扑救，背景可见高大的港口岸桥起重机和成排堆叠的海运集装箱，画面中完全没有跨江悬索桥或桥梁结构。",
+      "entities": ["钢结构货运仓库", "港口岸桥吊机", "成排海运集装箱", "消防云梯车", "消防员"],
+      "scene": "沿海货运集装箱港口工业仓库黄昏火灾扑救现场",
+      "ocr_text": [],
+      "time_weather_cues": "黄昏傍晚，天空呈蓝灰色暮色，消防警灯闪烁",
+      "location_cues": "典型大型海运集装箱港区与工业仓储区，无跨江大桥或广州珠江新城地标"
+    }
+  },
+  {
+    "id": "DEMO_04",
+    "title": "案例4：触发单轮补检反馈（会议场景错位）",
+    "tag": "触发单轮补检",
+    "tag_type": "feedback",
+    "image_url": "/static/samples/sample_summit_hall.jpg",
+    "image_file": "sample_summit_hall.jpg",
+    "caption": "2026年东亚先锋科技闭门沙龙昨夜在东京港区私密落幕，三十位特邀极客围绕下一代端侧算力展开非公开探讨。",
+    "ground_truth": "INCONSISTENT",
+    "expected_feature": "配文含冷门虚构专名导致首轮检索未达阈值，触发仲裁Agent改写Query结合视觉特征（圆形大会堂/各国代表/同传耳机）执行第2轮补检，命中日内瓦联合国论坛证据并识破失实！",
+    "local_visual_profile": {
+      "summary": "一座宏伟的多层圆形国际议事大会堂内，数百名身着正式西装的多国与会代表佩戴同声传译耳机，整齐就座于多层弧形木质代表席，桌面摆放各国微型桌旗、文件与电子会议终端，上方为环绕式观察席与明亮穹顶照明。",
+      "entities": ["多国外交代表", "同声传译耳机", "微型桌旗", "圆形大会堂", "弧形木质席位"],
+      "scene": "大型联合国规格国际外交会议圆形大会堂现场",
+      "ocr_text": [],
+      "time_weather_cues": "室内会议照明，大型正式国际全会期间",
+      "location_cues": "高度符合瑞士日内瓦万国宫等大型联合国国际组织圆形议事厅布局，与30人私密沙龙完全不符"
+    }
+  },
+  {
+    "id": "DEMO_05",
+    "title": "案例5：沙漠光伏航拍（图文一致）",
+    "tag": "图文一致",
+    "tag_type": "consistent",
+    "image_url": "/static/samples/sample_solar_desert.jpg",
+    "image_file": "sample_solar_desert.jpg",
+    "caption": "航拍我国西北腾格里沙漠边缘大型新能源光伏基地：连片深蓝色太阳能电池板阵列铺展在金色沙丘之间，远方干旱山脉清晰可见，助力沙戈荒清洁能源并网。",
+    "ground_truth": "CONSISTENT",
+    "expected_feature": "视觉航拍要素（沙漠、光伏板阵列、干旱山脉）与配文及外部能源档案完全吻合",
+    "local_visual_profile": {
+      "summary": "高空航拍视角下，大规模深蓝色光伏太阳能电池板矩阵分区整齐铺设在连绵起伏的金色沙漠沙丘之上，区域边缘设有变电围栏与巡检便道，远景为连绵干燥裸露的荒漠山脉，天空晴朗无云。",
+      "entities": ["大规模光伏电池板阵列", "沙漠沙丘", "变电站设施", "干旱山脉"],
+      "scene": "西北荒漠戈壁大型集中式光伏发电基地航拍场景",
+      "ocr_text": [],
+      "time_weather_cues": "白天晴空万里，日照强烈",
+      "location_cues": "典型中国西北沙戈荒新能源光伏基地地貌特征"
+    }
+  },
+  {
+    "id": "DEMO_06",
+    "title": "案例6：外部证据不足（保守模式待核）",
+    "tag": "证据不足待核",
+    "tag_type": "insufficient",
+    "image_url": "/static/samples/sample_rural_market.jpg",
+    "image_file": "sample_rural_market.jpg",
+    "caption": "清晨七点，浙南某偏远青砖小巷口，老农摆出刚采摘的西红柿、青菜与黄瓜竹筐，正在用传统杆秤为邻里称重。",
+    "ground_truth": "INSUFFICIENT_EVIDENCE",
+    "expected_feature": "无公开新闻报道可查证：首轮与第2轮补检均低于相似度阈值，仲裁Agent切换保守模式并标记“外部证据不足”，同时指出图文内生画面逻辑吻合",
+    "local_visual_profile": {
+      "summary": "清晨斜射阳光下，一条安静的青砖窄巷旁，一位身穿围裙与针织开衫的老年摊主站在老旧木桌后，手持传统杆秤称量蔬菜；木桌上摆放多个竹编菜筐，盛满新鲜红西红柿、青菜、白菜与黄瓜，巷道周围无任何文字标识、路牌或地标建筑。",
+      "entities": ["老年蔬菜摊主", "传统杆秤", "竹编菜筐", "新鲜番茄与绿叶菜", "青砖墙窄巷"],
+      "scene": "普通乡村或古镇清晨砖墙窄巷路边流动菜摊",
+      "ocr_text": [],
+      "time_weather_cues": "晴朗清晨，阳光自左侧低角度斜射形成长影",
+      "location_cues": "普通砖砌民居窄巷，缺乏可唯一溯源的地标或路牌线索"
+    }
+  }
+]

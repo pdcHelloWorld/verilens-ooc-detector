@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: verilens-ooc-detector
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: LLM_MODE
+        value: local_engine
+      - key: RAG_SIMILARITY_THRESHOLD
+        value: "0.22"
+      - key: RAG_TOP_K
+        value: "5"
+      # 如需外接免费云 MySQL（如 TiDB Cloud Serverless），在 Render 控制台填入 DATABASE_URL 即可；
+      # 留空将自动使用内置 SQLite 正常运行。
+      - key: DATABASE_URL
+        value: sqlite:///./data/ooc_detector.db

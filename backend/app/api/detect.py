@@ -1,0 +1,231 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import uuid
+from pathlib import Path
+from typing import Any
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import StreamingResponse
+from sqlalchemy.orm import Session
+
+from app.agents.orchestrator import orchestrator
+from app.config import DATA_DIR, SAMPLE_IMAGE_DIR, UPLOAD_DIR
+from app.database import SessionLocal, get_db
+from app.models import DetectionRecord
+from app.schemas import DetectionResponse
+
+router = APIRouter(prefix="/api/v1", tags=["detection"])
+
+
+async def _resolve_image(
+    image: UploadFile | None,
+    sample_image_file: str | None,
+) -> tuple[Path, str, str]:
+    """Save uploaded image or resolve curated sample image, returning (path, public_url, sha256)."""
+    if image is not None and image.filename:
+        raw = await image.read()
+        if not raw:
+            raise HTTPException(status_code=400, detail="上传的图片文件为空")
+        ext = Path(image.filename).suffix.lower() or ".jpg"
+        if ext not in (".jpg", ".jpeg", ".png", ".webp", ".bmp"):
+            raise HTTPException(status_code=400, detail=f"不支持的图片格式: {ext}")
+        fname = f"upload_{uuid.uuid4().hex[:12]}{ext}"
+        dest = UPLOAD_DIR / fname
+        dest.write_bytes(raw)
+        digest = hashlib.sha256(raw).hexdigest()
+        return dest, f"/static/uploads/{fname}", digest
+
+    if sample_image_file:
+        safe_name = Path(sample_image_file).name
+        sample_p = SAMPLE_IMAGE_DIR / safe_name
+        if not sample_p.exists():
+            raise HTTPException(status_code=404, detail=f"样例图片不存在: {safe_name}")
+        digest = hashlib.sha256(sample_p.read_bytes()).hexdigest()
+        return sample_p, f"/static/samples/{safe_name}", digest
+
+    raise HTTPException(status_code=400, detail="请上传一张图片或选择内置演示样例")
+
+
+def _persist_detection(db: Session, resp: DetectionResponse, image_hash: str) -> None:
+    row = DetectionRecord(
+        id=resp.record_id,
+        image_path=resp.image_url,
+        image_hash=image_hash,
+        caption=resp.caption,
+        engine_mode=resp.engine_mode,
+        llm_provider=resp.llm_provider,
+        display_status=resp.display_status,
+        binary_label=resp.binary_label,
+        confidence=resp.confidence,
+        insufficient_evidence=resp.insufficient_evidence,
+        re_retrieval_triggered=resp.re_retrieval_triggered,
+        retrieval_rounds=resp.retrieval_rounds,
+        visual_output=resp.visual_output.model_dump(),
+        text_output=resp.text_output.model_dump(),
+        retrieval_output=resp.retrieval_output.model_dump(),
+        arbitration_output=resp.arbitration_output.model_dump(),
+        evidence_summary=resp.arbitration_output.verdict_summary,
+        latency_ms=resp.latency_ms,
+    )
+    db.add(row)
+    db.commit()
+
+
+@router.get("/samples")
+def get_demo_samples() -> list[dict[str, Any]]:
+    demo_path = DATA_DIR / "demo_samples.json"
+    if not demo_path.exists():
+        return []
+    items = json.loads(demo_path.read_text(encoding="utf-8"))
+    # Strip internal simulation profile before returning to frontend
+    return [
+        {k: v for k, v in item.items() if k != "local_visual_profile"}
+        for item in items
+    ]
+
+
+@router.post("/detect", response_model=DetectionResponse)
+async def detect_sync(
+    caption: str = Form(...),
+    image: UploadFile | None = File(None),
+    sample_image_file: str | None = Form(None),
+    enable_feedback: bool = Form(True),
+    similarity_threshold: float | None = Form(None),
+    db: Session = Depends(get_db),
+) -> DetectionResponse:
+    if not caption.strip():
+        raise HTTPException(status_code=400, detail="请输入待检图文配文内容")
+    img_path, img_url, img_hash = await _resolve_image(image, sample_image_file)
+    resp = await orchestrator.run(
+        image_path=img_path,
+        image_url=img_url,
+        caption=caption.strip(),
+        use_rag=True,
+        enable_feedback=enable_feedback,
+        similarity_threshold=similarity_threshold,
+    )
+    _persist_detection(db, resp, img_hash)
+    return resp
+
+
+@router.post("/detect/stream")
+async def detect_stream(
+    caption: str = Form(...),
+    image: UploadFile | None = File(None),
+    sample_image_file: str | None = Form(None),
+    enable_feedback: bool = Form(True),
+    similarity_threshold: float | None = Form(None),
+):
+    if not caption.strip():
+        raise HTTPException(status_code=400, detail="请输入待检图文配文内容")
+    img_path, img_url, img_hash = await _resolve_image(image, sample_image_file)
+
+    async def event_generator():
+        try:
+            async for evt in orchestrator.run_stream(
+                image_path=img_path,
+                image_url=img_url,
+                caption=caption.strip(),
+                use_rag=True,
+                enable_feedback=enable_feedback,
+                similarity_threshold=similarity_threshold,
+                pacing_ms=260,
+            ):
+                if evt["event"] == "workflow_complete":
+                    resp_obj = DetectionResponse(**evt["data"])
+                    db = SessionLocal()
+                    try:
+                        _persist_detection(db, resp_obj, img_hash)
+                    finally:
+                        db.close()
+                payload = json.dumps(evt["data"], ensure_ascii=False)
+                yield f"event: {evt['event']}\ndata: {payload}\n\n"
+        except Exception as exc:
+            err_payload = json.dumps({"message": str(exc)}, ensure_ascii=False)
+            yield f"event: workflow_error\ndata: {err_payload}\n\n"
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.get("/history")
+def list_history(
+    status: str | None = None,
+    keyword: str = "",
+    limit: int = 50,
+    db: Session = Depends(get_db),
+) -> list[dict[str, Any]]:
+    q = db.query(DetectionRecord).order_by(DetectionRecord.created_at.desc())
+    if status and status != "ALL":
+        q = q.filter(DetectionRecord.display_status == status)
+    rows = q.limit(limit).all()
+    out = []
+    kw = keyword.strip().lower()
+    for r in rows:
+        if kw and kw not in r.caption.lower() and kw not in (r.evidence_summary or "").lower():
+            continue
+        out.append(
+            {
+                "record_id": r.id,
+                "image_url": r.image_path,
+                "caption": r.caption,
+                "engine_mode": r.engine_mode,
+                "llm_provider": r.llm_provider,
+                "display_status": r.display_status,
+                "binary_label": r.binary_label,
+                "confidence": r.confidence,
+                "insufficient_evidence": r.insufficient_evidence,
+                "re_retrieval_triggered": r.re_retrieval_triggered,
+                "retrieval_rounds": r.retrieval_rounds,
+                "evidence_summary": r.evidence_summary,
+                "latency_ms": r.latency_ms,
+                "created_at": r.created_at.isoformat() if r.created_at else "",
+            }
+        )
+    return out
+
+
+@router.get("/history/{record_id}")
+def get_history_detail(record_id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+    r = db.query(DetectionRecord).filter(DetectionRecord.id == record_id).first()
+    if not r:
+        raise HTTPException(status_code=404, detail="未找到该检测记录")
+    return {
+        "record_id": r.id,
+        "image_url": r.image_path,
+        "caption": r.caption,
+        "engine_mode": r.engine_mode,
+        "llm_provider": r.llm_provider,
+        "display_status": r.display_status,
+        "binary_label": r.binary_label,
+        "confidence": r.confidence,
+        "insufficient_evidence": r.insufficient_evidence,
+        "re_retrieval_triggered": r.re_retrieval_triggered,
+        "retrieval_rounds": r.retrieval_rounds,
+        "visual_output": r.visual_output,
+        "text_output": r.text_output,
+        "retrieval_output": r.retrieval_output,
+        "arbitration_output": r.arbitration_output,
+        "evidence_summary": r.evidence_summary,
+        "latency_ms": r.latency_ms,
+        "created_at": r.created_at.isoformat() if r.created_at else "",
+    }
+
+
+@router.delete("/history/{record_id}")
+def delete_history(record_id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
+    r = db.query(DetectionRecord).filter(DetectionRecord.id == record_id).first()
+    if not r:
+        raise HTTPException(status_code=404, detail="未找到该检测记录")
+    db.delete(r)
+    db.commit()
+    return {"deleted": True, "record_id": record_id}

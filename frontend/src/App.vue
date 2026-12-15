@@ -1,0 +1,114 @@
+<template>
+  <div class="app-shell">
+    <!-- Top Header Navigation -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">
+          <ScanSearch :size="18" />
+        </div>
+        <div class="brand-text">
+          <h1>VeriLens 图文失实检测系统</h1>
+          <span>基于多智能体协作与防泄漏 RAG 证据链 · V1.0</span>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" aria-label="主导航">
+        <button
+          v-for="tab in tabs"
+          :key="tab.id"
+          type="button"
+          class="nav-tab"
+          :class="{ active: activeTab === tab.id }"
+          @click="activeTab = tab.id"
+        >
+          <component :is="tab.icon" :size="14" />
+          <span>{{ tab.label }}</span>
+        </button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button id="btn-open-settings" type="button" class="mode-pill" @click="settingsOpen = true">
+          <span class="mode-dot" :class="{ live: runtimeSettings?.llm_mode === 'live_mllm' }"></span>
+          <span>
+            {{
+              runtimeSettings?.llm_mode === 'live_mllm'
+                ? `API 模式 · ${runtimeSettings?.mllm_vision_model || 'Custom'}`
+                : '本地智能引擎（免Key）'
+            }}
+          </span>
+          <Settings :size="13" />
+        </button>
+      </div>
+    </header>
+
+    <!-- Active View -->
+    <main class="main-workspace">
+      <DetectionWorkspace
+        v-show="activeTab === 'workspace'"
+        :replay-record="replayRecord"
+        @detection-complete="handleDetectionComplete"
+      />
+      <KnowledgeBaseView v-if="activeTab === 'knowledge'" />
+      <BenchmarkView v-if="activeTab === 'benchmark'" />
+      <HistoryView
+        v-if="activeTab === 'history'"
+        ref="historyRef"
+        @replay-record="handleReplayRecord"
+      />
+    </main>
+
+    <!-- Custom OpenAI-compatible API & RAG Config Modal -->
+    <SettingsModal
+      :open="settingsOpen"
+      @close="settingsOpen = false"
+      @saved="handleSettingsSaved"
+    />
+  </div>
+</template>
+
+<script setup>
+import { onMounted, ref } from 'vue'
+import { BarChart3, Database, History, ScanSearch, Settings, Workflow } from 'lucide-vue-next'
+import { api } from './api/client'
+import DetectionWorkspace from './components/DetectionWorkspace.vue'
+import KnowledgeBaseView from './components/KnowledgeBaseView.vue'
+import BenchmarkView from './components/BenchmarkView.vue'
+import HistoryView from './components/HistoryView.vue'
+import SettingsModal from './components/SettingsModal.vue'
+
+const tabs = [
+  { id: 'workspace', label: '检测工作台', icon: Workflow },
+  { id: 'knowledge', label: 'RAG 知识库', icon: Database },
+  { id: 'benchmark', label: '对比与消融评测', icon: BarChart3 },
+  { id: 'history', label: '检测历史', icon: History },
+]
+
+const activeTab = ref('workspace')
+const settingsOpen = ref(false)
+const runtimeSettings = ref(null)
+const replayRecord = ref(null)
+const historyRef = ref(null)
+
+async function fetchSettings() {
+  try {
+    runtimeSettings.value = await api.getSettings()
+  } catch (e) {
+    console.error('Failed to fetch settings:', e)
+  }
+}
+
+function handleSettingsSaved(updated) {
+  runtimeSettings.value = updated
+}
+
+function handleDetectionComplete() {
+  historyRef.value?.loadRecords?.()
+}
+
+function handleReplayRecord(fullRecord) {
+  replayRecord.value = { ...fullRecord }
+  activeTab.value = 'workspace'
+}
+
+onMounted(fetchSettings)
+</script>

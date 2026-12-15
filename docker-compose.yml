@@ -1,0 +1,40 @@
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root_pass_change_me
+      MYSQL_DATABASE: ooc_detector
+      MYSQL_USER: ooc_user
+      MYSQL_PASSWORD: ooc_pass_2026
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./backend/sql/init_mysql.sql:/docker-entrypoint-initdb.d/init_mysql.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "ooc_user", "-pooc_pass_2026"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  verilens:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - "8000:7860"
+    environment:
+      PORT: "7860"
+      LLM_MODE: local_engine
+      DATABASE_URL: mysql+pymysql://ooc_user:ooc_pass_2026@mysql:3306/ooc_detector?charset=utf8mb4
+      RAG_SIMILARITY_THRESHOLD: "0.22"
+      RAG_TOP_K: "5"
+    volumes:
+      - uploads_data:/app/backend/data/uploads
+
+volumes:
+  mysql_data:
+  uploads_data:
