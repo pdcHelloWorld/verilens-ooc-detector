@@ -26,6 +26,13 @@ load_dotenv(BASE_DIR / ".env")
 # Built-in OpenAI-compatible provider presets for 1-click fill in the UI (never stores user keys)
 OPENAI_PROVIDER_PRESETS = [
     {
+        "id": "bigmodel",
+        "name": "智谱 BigModel 免费 (GLM-4.6V-Flash + GLM-4.7-Flash)",
+        "api_base": "https://open.bigmodel.cn/api/paas/v4",
+        "vision_model": "glm-4.6v-flash",
+        "text_model": "glm-4.7-flash",
+    },
+    {
         "id": "micuapi",
         "name": "MicuAPI 中转节点 (deepseek-flash)",
         "api_base": "https://www.micuapi.ai/v1",
@@ -72,10 +79,10 @@ OPENAI_PROVIDER_PRESETS = [
 
 class RuntimeConfig(BaseModel):
     llm_mode: Literal["local_engine", "live_mllm"] = "local_engine"
-    mllm_api_base: str = "https://www.micuapi.ai/v1"
+    mllm_api_base: str = "https://open.bigmodel.cn/api/paas/v4"
     mllm_api_key: str = ""
-    mllm_vision_model: str = "deepseek-flash"
-    mllm_text_model: str = "deepseek-flash"
+    mllm_vision_model: str = "glm-4.6v-flash"
+    mllm_text_model: str = "glm-4.7-flash"
     rag_top_k: int = 5
     rag_similarity_threshold: float = 0.24
     agent_max_json_retries: int = 2
@@ -94,10 +101,10 @@ class AppSettings:
         )
         self.runtime = RuntimeConfig(
             llm_mode=os.getenv("LLM_MODE", "local_engine"),  # type: ignore[arg-type]
-            mllm_api_base=os.getenv("MLLM_API_BASE", "https://www.micuapi.ai/v1"),
+            mllm_api_base=os.getenv("MLLM_API_BASE", "https://open.bigmodel.cn/api/paas/v4"),
             mllm_api_key=os.getenv("MLLM_API_KEY", ""),
-            mllm_vision_model=os.getenv("MLLM_VISION_MODEL", "deepseek-flash"),
-            mllm_text_model=os.getenv("MLLM_TEXT_MODEL", "deepseek-flash"),
+            mllm_vision_model=os.getenv("MLLM_VISION_MODEL", "glm-4.6v-flash"),
+            mllm_text_model=os.getenv("MLLM_TEXT_MODEL", "glm-4.7-flash"),
             rag_top_k=int(os.getenv("RAG_TOP_K", "5")),
             rag_similarity_threshold=float(os.getenv("RAG_SIMILARITY_THRESHOLD", "0.24")),
             agent_max_json_retries=int(os.getenv("AGENT_MAX_JSON_RETRIES", "2")),

@@ -12,7 +12,7 @@ def test_health_and_pure_visualnews_anti_leakage():
         assert r.status_code == 200
         body = r.json()
         assert body["status"] == "ok"
-        assert body["version"] == "4.0.0"
+        assert body["version"] == "4.1.0"
         assert body["kb_articles"] >= 3000
         assert body["faiss_dim"] > 0
 
@@ -167,3 +167,28 @@ def test_v4_visual_evidence_alignment_gate():
     score_ok, matched_ok = compute_visual_evidence_alignment(vis_aligned, ev)
     assert score_ok >= 0.5
     assert "manhattan" in matched_ok
+
+
+def test_v41_bigmodel_preset_and_vision_guard():
+    from app.config import OPENAI_PROVIDER_PRESETS
+    from app.llm.client import build_provider_extra_body, resolve_vision_model
+
+    bm = OPENAI_PROVIDER_PRESETS[0]
+    assert bm["id"] == "bigmodel"
+    assert bm["api_base"] == "https://open.bigmodel.cn/api/paas/v4"
+    assert bm["vision_model"] == "glm-4.6v-flash"
+    assert bm["text_model"] == "glm-4.7-flash"
+
+    # Text-only glm-4.7-flash in vision slot must safely fall back to glm-4.6v-flash
+    assert resolve_vision_model("glm-4.7-flash", bm["api_base"]) == "glm-4.6v-flash"
+    assert resolve_vision_model("glm-4.6v-flash", bm["api_base"]) == "glm-4.6v-flash"
+    assert resolve_vision_model("deepseek-flash", "https://www.micuapi.ai/v1") == "deepseek-flash"
+
+    # BigModel thinking extra_body enabled/disabled
+    assert build_provider_extra_body("glm-4.7-flash", bm["api_base"], enable_thinking=True) == {
+        "thinking": {"type": "enabled"}
+    }
+    assert build_provider_extra_body("glm-4.7-flash", bm["api_base"], enable_thinking=False) == {
+        "thinking": {"type": "disabled"}
+    }
+    assert build_provider_extra_body("deepseek-flash", "https://www.micuapi.ai/v1") is None

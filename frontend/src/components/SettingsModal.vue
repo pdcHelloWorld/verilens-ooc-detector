@@ -110,7 +110,7 @@
                 v-model="form.mllm_vision_model"
                 list="remote-model-datalist"
                 class="input mono"
-                placeholder="qwen-vl-max / gpt-4o"
+                placeholder="glm-4.6v-flash / qwen-vl-max / gpt-4o"
               />
             </div>
             <div>
@@ -120,9 +120,15 @@
                 v-model="form.mllm_text_model"
                 list="remote-model-datalist"
                 class="input mono"
-                placeholder="qwen-plus / gpt-4o-mini / deepseek-chat"
+                placeholder="glm-4.7-flash / qwen-plus / gpt-4o-mini"
               />
             </div>
+          </div>
+          <div v-if="isBigModelTextOnlyVision" class="bigmodel-warn">
+            提示：智谱 <code>glm-4.7-flash</code> 官方输入模态为纯文本（不支持直接传图），系统在识图调用时会自动兜底切换为同系列免费视觉模型 <code>glm-4.6v-flash</code>（共用同一 API Key）。
+          </div>
+          <div v-else-if="isBigModelNode" class="bigmodel-tip">
+            已内置智谱 BigModel 思考模式适配（<code>thinking.type=enabled</code> + 8192 令牌预算）：推荐 <code>glm-4.6v-flash</code> 负责识图、<code>glm-4.7-flash</code> 负责文本与仲裁，两者均免费且共用同一 API Key。
           </div>
           <datalist id="remote-model-datalist">
             <option v-for="m in remoteModels" :key="m" :value="m" />
@@ -175,7 +181,7 @@
 </template>
 
 <script setup>
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { PlugZap, RefreshCw, SlidersHorizontal } from 'lucide-vue-next'
 import { api } from '../api/client'
 
@@ -201,14 +207,37 @@ const saveMsg = ref('')
 
 const form = reactive({
   llm_mode: 'local_engine',
-  mllm_api_base: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+  mllm_api_base: 'https://open.bigmodel.cn/api/paas/v4',
   mllm_api_key: '',
-  mllm_vision_model: 'qwen-vl-max',
-  mllm_text_model: 'qwen-plus',
+  mllm_vision_model: 'glm-4.6v-flash',
+  mllm_text_model: 'glm-4.7-flash',
   rag_top_k: 5,
-  rag_similarity_threshold: 0.22,
+  rag_similarity_threshold: 0.24,
   agent_max_json_retries: 2,
 })
+
+const BIGMODEL_TEXT_ONLY = new Set([
+  'glm-4.7-flash',
+  'glm-4.7',
+  'glm-4.6',
+  'glm-4.5-flash',
+  'glm-4.5-air',
+  'glm-4.5-airx',
+  'glm-4.5',
+  'glm-4-flash',
+  'glm-4-plus',
+  'glm-4-air',
+])
+
+const isBigModelNode = computed(() =>
+  (form.mllm_api_base || '').toLowerCase().includes('open.bigmodel.cn')
+)
+
+const isBigModelTextOnlyVision = computed(
+  () =>
+    isBigModelNode.value &&
+    BIGMODEL_TEXT_ONLY.has((form.mllm_vision_model || '').trim().toLowerCase())
+)
 
 async function loadSettings() {
   const data = await api.getSettings()
@@ -443,6 +472,35 @@ async function saveConfig() {
 .remote-hint {
   font-size: 11.5px;
   color: var(--ok);
+}
+
+.bigmodel-tip {
+  font-size: 11.5px;
+  line-height: 1.5;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e40af;
+}
+
+.bigmodel-warn {
+  font-size: 11.5px;
+  line-height: 1.5;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  color: #92400e;
+}
+
+.bigmodel-tip code,
+.bigmodel-warn code {
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.06);
 }
 
 .test-bar {

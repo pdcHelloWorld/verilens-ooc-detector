@@ -8,7 +8,7 @@
         </div>
         <div class="brand-text">
           <h1>VeriLens 图文失实检测系统</h1>
-          <span>基于多智能体协作与防泄漏 RAG 证据链 · V4.0</span>
+          <span>基于多智能体协作与防泄漏 RAG 证据链 · V4.1</span>
         </div>
       </div>
 
@@ -32,7 +32,9 @@
           <span>
             {{
               runtimeSettings?.llm_mode === 'live_mllm'
-                ? `API 模式 · ${runtimeSettings?.mllm_vision_model || 'Custom'}`
+                ? runtimeSettings?.mllm_vision_model === runtimeSettings?.mllm_text_model
+                  ? `API 模式 · ${runtimeSettings?.mllm_text_model || 'Custom'}`
+                  : `API 模式 · ${runtimeSettings?.mllm_vision_model || 'VLM'} / ${runtimeSettings?.mllm_text_model || 'LLM'}`
                 : '本地智能引擎（免Key）'
             }}
           </span>
