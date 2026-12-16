@@ -1,0 +1,1356 @@
+{
+  "deepseek-flash|0.22|NC_TEST_002": {
+    "sample_id": "NC_TEST_002",
+    "label": 1,
+    "full": {
+      "binary_label": 1,
+      "display_status": "INCONSISTENT",
+      "display_label_zh": "脱离语境失实",
+      "confidence": 0.8,
+      "insufficient_evidence": true,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [
+        "VN_TR_164470",
+        "VN_TR_126944",
+        "VN_TR_238263",
+        "VN_TR_228727",
+        "VN_TR_292381"
+      ],
+      "verdict_summary": "配文声称在得梅因爱荷华州博览会上女子等候共和党候选人本·卡森为其书签名，但画面实为昏暗室内局部特写：一名金发深色西装男子用马克笔在TIME杂志封面上签名（卡森为黑人且非金发），场景无露天集市特征，主体、场景与事件均与配文冲突，且外部证据无任何本·卡森相关档案。",
+      "valid_ev_count": 5,
+      "latency_ms": 15966
+    },
+    "no_feedback": {
+      "binary_label": 1,
+      "display_status": "INCONSISTENT",
+      "display_label_zh": "脱离语境失实",
+      "confidence": 0.8,
+      "insufficient_evidence": true,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [
+        "VN_TR_164470",
+        "VN_TR_126944",
+        "VN_TR_238263",
+        "VN_TR_228727",
+        "VN_TR_292381"
+      ],
+      "verdict_summary": "配文声称在得梅因爱荷华州博览会上女子等候共和党候选人本·卡森为其书签名，但画面实为昏暗室内局部特写：一名金发深色西装男子用马克笔在TIME杂志封面上签名（卡森为黑人且非金发），场景无露天集市特征，主体、场景与事件均与配文冲突，且外部证据无任何本·卡森相关档案。",
+      "valid_ev_count": 5,
+      "latency_ms": 15966
+    },
+    "no_decomp": {
+      "binary_label": 1,
+      "confidence": 0.96,
+      "explanation": "图片中签名者为金发男子（似特朗普），正在给印有其头像的《TIME》杂志签名，并非书中；配文却称女子等待本·卡森签书。人物、物品均不符，且检索片段只涉及佩里、杰布·布什，故图文脱离语境失实。",
+      "insufficient_evidence": false,
+      "hit_ids": [
+        "VN_TR_126944",
+        "VN_TR_164470",
+        "VN_TR_238263",
+        "VN_TR_228727",
+        "VN_TR_240887"
+      ],
+      "valid_count": 5,
+      "latency_ms": 2330
+    },
+    "no_rag": {
+      "binary_label": 1,
+      "display_label_zh": "脱离语境失实",
+      "verdict_summary": "配文称女子在得梅因爱荷华州博览会上等本·卡森在书上签名，但画面实为昏暗室内、一名金发西装男子在《TIME》杂志封面上签名，签名对象（杂志而非书）、签名者外貌（金发男子而非本·卡森）与场景光线（室内弱光而非户外博览会）均与配文冲突，且无外部证据可作佐证。",
+      "latency_ms": 12628
+    },
+    "single": {
+      "engine_mode": "single_model_direct",
+      "llm_provider": "live_mllm (deepseek-flash)",
+      "display_status": "INCONSISTENT",
+      "display_label_zh": "脱离语境失实",
+      "binary_label": 1,
+      "confidence": 0.98,
+      "explanation": "配文称本·卡森在艾奥瓦州博览会上为一名女子签书，但图中签名者明显是唐纳德·特朗普，且其签的是印有特朗普头像的《时代》杂志，并非书籍。人物、物品与场景均与配文不符，属于脱离语境失实。",
+      "cited_evidence_ids": [],
+      "retry_count": 0,
+      "latency_ms": 1971
+    }
+  },
+  "deepseek-flash|0.22|NC_TEST_001": {
+    "sample_id": "NC_TEST_001",
+    "label": 0,
+    "full": {
+      "binary_label": 0,
+      "display_status": "INSUFFICIENT_EVIDENCE",
+      "display_label_zh": "证据不足待核",
+      "confidence": 0.55,
+      "insufficient_evidence": true,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [],
+      "verdict_summary": "画面本身是户外草坪—白色帐篷—竞选标语牌的典型美式地方投票站宣传场景，与“候选人拥抱记者拉票”的表述在主体、场景与事件上无内生矛盾；但检索到的4条外部证据全部指向委内瑞拉查韦斯画像、乌克兰投票站、爱荷华州Joni Ernst/Bruce Braley辩论等他国他人事件，既不能证实也无法证伪配文所指的Elissa Silverman、Bruce Johnson与Shepherd Park投票站，故切换保守模式判为证据不足待核。",
+      "valid_ev_count": 4,
+      "latency_ms": 17942
+    },
+    "no_feedback": {
+      "binary_label": 0,
+      "display_status": "INSUFFICIENT_EVIDENCE",
+      "display_label_zh": "证据不足待核",
+      "confidence": 0.55,
+      "insufficient_evidence": true,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [],
+      "verdict_summary": "画面本身是户外草坪—白色帐篷—竞选标语牌的典型美式地方投票站宣传场景，与“候选人拥抱记者拉票”的表述在主体、场景与事件上无内生矛盾；但检索到的4条外部证据全部指向委内瑞拉查韦斯画像、乌克兰投票站、爱荷华州Joni Ernst/Bruce Braley辩论等他国他人事件，既不能证实也无法证伪配文所指的Elissa Silverman、Bruce Johnson与Shepherd Park投票站，故切换保守模式判为证据不足待核。",
+      "valid_ev_count": 4,
+      "latency_ms": 17942
+    },
+    "no_decomp": {
+      "binary_label": 0,
+      "confidence": 0.9,
+      "explanation": "配图显示竞选标牌、户外投票站场景及两人拥抱问候，与配文所述候选人Elissa Silverman问候WUSA 9记者Bruce Johnson相符；检索片段均为无关的海外报道，未提供反证。",
+      "insufficient_evidence": false,
+      "hit_ids": [
+        "VN_TR_41333",
+        "VN_TR_40616",
+        "VN_TR_396231",
+        "VN_TR_45328",
+        "VN_TR_264122"
+      ],
+      "valid_count": 2,
+      "latency_ms": 2133
+    },
+    "no_rag": {
+      "binary_label": 0,
+      "display_label_zh": "证据不足待核",
+      "verdict_summary": "画面中灰白卷发女子与深色西装戴眼镜男子微笑拥抱的问候动作、户外帐篷与草坪竞选标牌场景（OCR含“2012”“ESSA”等竞选线索）与配文“Elissa Silverman 在投票站外竞选并向记者问候”内生高度吻合，但证据检索结果为空，无法外部核实人物身份与 Shepherd Park 投票站地点，故转保守模式判为证据不足待核。",
+      "latency_ms": 12975
+    },
+    "single": {
+      "engine_mode": "single_model_direct",
+      "llm_provider": "live_mllm (deepseek-flash)",
+      "display_status": "CONSISTENT",
+      "display_label_zh": "图文一致",
+      "binary_label": 0,
+      "confidence": 0.86,
+      "explanation": "图片显示一名灰发女子在竞选标牌旁与一名穿西装的非裔男子拥抱，旁边有持材料者，场景与投票站外竞选活动相符；配文所述人物身份和“打招呼”情形与画面基本一致，未见明显移花接木或脱离语境。",
+      "cited_evidence_ids": [],
+      "retry_count": 0,
+      "latency_ms": 2046
+    }
+  },
+  "deepseek-flash|0.22|NC_TEST_003": {
+    "sample_id": "NC_TEST_003",
+    "label": 0,
+    "full": {
+      "binary_label": 0,
+      "display_status": "INSUFFICIENT_EVIDENCE",
+      "display_label_zh": "证据不足待核",
+      "confidence": 0.62,
+      "insufficient_evidence": true,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [
+        "VN_TR_252875",
+        "VN_TR_196755",
+        "VN_TR_237692"
+      ],
+      "verdict_summary": "画面仅显示一名微笑的年长男性面部特写，无法独立确认其身份及所处棒球赛场景；召回证据分别指向2010年世界大赛、2013年游骑兵对白袜等不同场次，均未佐证2012年8月10日底特律老虎对德州游骑兵的配文声明，故判证据不足待核。",
+      "valid_ev_count": 5,
+      "latency_ms": 27404
+    },
+    "no_feedback": {
+      "binary_label": 0,
+      "display_status": "INSUFFICIENT_EVIDENCE",
+      "display_label_zh": "证据不足待核",
+      "confidence": 0.62,
+      "insufficient_evidence": true,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [
+        "VN_TR_252875",
+        "VN_TR_196755",
+        "VN_TR_237692"
+      ],
+      "verdict_summary": "画面仅显示一名微笑的年长男性面部特写，无法独立确认其身份及所处棒球赛场景；召回证据分别指向2010年世界大赛、2013年游骑兵对白袜等不同场次，均未佐证2012年8月10日底特律老虎对德州游骑兵的配文声明，故判证据不足待核。",
+      "valid_ev_count": 5,
+      "latency_ms": 27404
+    },
+    "no_decomp": {
+      "binary_label": 0,
+      "confidence": 0.62,
+      "explanation": "图片中人物确为乔治·W·布什，神态、着装与棒球场看台场景均与配文相符；检索片段多为同场地不同场次，未提供日期或比赛对手相矛盾的确证，故不能判为脱离语境失实。",
+      "insufficient_evidence": false,
+      "hit_ids": [
+        "VN_TR_196755",
+        "VN_TR_252875",
+        "VN_TR_237692",
+        "VN_TR_221580",
+        "VN_TR_228727"
+      ],
+      "valid_count": 5,
+      "latency_ms": 4517
+    },
+    "no_rag": {
+      "binary_label": 0,
+      "display_label_zh": "证据不足待核",
+      "verdict_summary": "画面为一名灰白短发、面颊偏红、微带笑意的年长男性近景特写，外貌特征与配文所称的乔治·W·布什不冲突，但画面无任何地标、文字、球场或人物身份标识可核验2012年8月10日阿灵顿老虎对游骑兵的棒球赛事，且外部检索证据为空，只能按保守模式判为证据不足待核。",
+      "latency_ms": 12973
+    },
+    "single": {
+      "engine_mode": "single_model_direct",
+      "llm_provider": "live_mllm (deepseek-flash)",
+      "display_status": "CONSISTENT",
+      "display_label_zh": "图文一致",
+      "binary_label": 0,
+      "confidence": 0.93,
+      "explanation": "图片显示乔治·W·布什面带微笑、穿白衬衫的近景，背景为模糊的观众席/球场环境，与配文所述他在阿灵顿观看棒球比赛并微笑的画面相符，未见图文不符或脱离语境失实的迹象。",
+      "cited_evidence_ids": [],
+      "retry_count": 0,
+      "latency_ms": 2383
+    }
+  },
+  "deepseek-flash|0.22|NC_TEST_005": {
+    "sample_id": "NC_TEST_005",
+    "label": 0,
+    "full": {
+      "binary_label": 0,
+      "display_status": "INSUFFICIENT_EVIDENCE",
+      "display_label_zh": "证据不足待核",
+      "confidence": 0.55,
+      "insufficient_evidence": true,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [],
+      "verdict_summary": "画面仅露出印有“tiff.”“Ontario”“blackberry”字样的蓝色活动背景板上沿及两个人物头顶局部（右侧浅棕卷发、左侧深色头发），其余约85%被黑色遮挡，无法辨认人物身份、人数、衣着与动作；地点线索与配文所称多伦多国际电影节新闻发布会大体吻合，但无任何外部证据佐证2011年《Like Crazy》发布会这一具体事件，故转为证据不足待核。",
+      "valid_ev_count": 5,
+      "latency_ms": 14648
+    },
+    "no_feedback": {
+      "binary_label": 0,
+      "display_status": "INSUFFICIENT_EVIDENCE",
+      "display_label_zh": "证据不足待核",
+      "confidence": 0.55,
+      "insufficient_evidence": true,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [],
+      "verdict_summary": "画面仅露出印有“tiff.”“Ontario”“blackberry”字样的蓝色活动背景板上沿及两个人物头顶局部（右侧浅棕卷发、左侧深色头发），其余约85%被黑色遮挡，无法辨认人物身份、人数、衣着与动作；地点线索与配文所称多伦多国际电影节新闻发布会大体吻合，但无任何外部证据佐证2011年《Like Crazy》发布会这一具体事件，故转为证据不足待核。",
+      "valid_ev_count": 5,
+      "latency_ms": 14648
+    },
+    "no_decomp": {
+      "binary_label": 0,
+      "confidence": 0.62,
+      "explanation": "图片顶部可见TIFF标志及人物头部，与配文所称2011年多伦多电影节《Like Crazy》新闻发布会场景一致；检索片段均不相关，未发现图文矛盾或脱离语境证据。",
+      "insufficient_evidence": false,
+      "hit_ids": [
+        "VN_TR_340681",
+        "VN_TR_310960",
+        "VN_TR_346559",
+        "VN_TR_383592",
+        "VN_TR_328543"
+      ],
+      "valid_count": 4,
+      "latency_ms": 2325
+    },
+    "no_rag": {
+      "binary_label": 0,
+      "display_label_zh": "证据不足待核",
+      "verdict_summary": "画面约五分之四被纯黑遮挡，仅顶部露出TIFF活动背景板窄条与两名人物头顶局部，无法核验人物身份、人数与动作，且外部证据库检索结果为空，既无内生明显矛盾也无外部佐证，故判为证据不足待核。",
+      "latency_ms": 10982
+    },
+    "single": {
+      "engine_mode": "single_model_direct",
+      "llm_provider": "live_mllm (deepseek-flash)",
+      "display_status": "CONSISTENT",
+      "display_label_zh": "图文一致",
+      "binary_label": 0,
+      "confidence": 0.62,
+      "explanation": "图片顶部可见 TIFF 标志和人物头顶，与配文所述 2011 年多伦多电影节《Like Crazy》发布会背景相符；虽画面大部分被裁切或黑屏，无法完整辨认人物，但现有可见元素不支持图文不符或脱离语境失实。",
+      "cited_evidence_ids": [],
+      "retry_count": 0,
+      "latency_ms": 2523
+    }
+  },
+  "deepseek-flash|0.22|NC_TEST_006": {
+    "sample_id": "NC_TEST_006",
+    "label": 1,
+    "full": {
+      "binary_label": 1,
+      "display_status": "INCONSISTENT",
+      "display_label_zh": "脱离语境失实",
+      "confidence": 0.93,
+      "insufficient_evidence": true,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [],
+      "verdict_summary": "配文声称的是在冰岛朗格冰川上用红色有机食用色素涂绘的“红色北极熊”艺术装置，而画面实为室内博物馆/展厅中一具浅黄白色熊类标本置于人工造雪假山上，主体颜色、场景环境与事件动作均完全不符，属典型张冠李戴/异地错位失实。",
+      "valid_ev_count": 3,
+      "latency_ms": 13974
+    },
+    "no_feedback": {
+      "binary_label": 1,
+      "display_status": "INCONSISTENT",
+      "display_label_zh": "脱离语境失实",
+      "confidence": 0.93,
+      "insufficient_evidence": true,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [],
+      "verdict_summary": "配文声称的是在冰岛朗格冰川上用红色有机食用色素涂绘的“红色北极熊”艺术装置，而画面实为室内博物馆/展厅中一具浅黄白色熊类标本置于人工造雪假山上，主体颜色、场景环境与事件动作均完全不符，属典型张冠李戴/异地错位失实。",
+      "valid_ev_count": 3,
+      "latency_ms": 13974
+    },
+    "no_decomp": {
+      "binary_label": 1,
+      "confidence": 0.98,
+      "explanation": "图片显示室内展陈的北极熊标本，毛色为自然米白色，并非在冰川上用红色食用染料绘制的“红北极熊”。配文所述地点、人物与行为均与画面不符，检索片段也无法支持该说法，图文明显脱离语境。",
+      "insufficient_evidence": false,
+      "hit_ids": [
+        "VN_TR_44679",
+        "VN_TR_44076",
+        "VN_TR_90448",
+        "VN_TR_329799",
+        "VN_TR_218363"
+      ],
+      "valid_count": 2,
+      "latency_ms": 2177
+    },
+    "no_rag": {
+      "binary_label": 1,
+      "display_label_zh": "脱离语境失实",
+      "verdict_summary": "配文声称在冰岛朗格冰原用红色有机食用色素绘制“红色北极熊”户外艺术装置，但画面实为室内展馆中一具浅黄白色北极熊标本攀爬人工造景雪岩，无红色颜料痕迹、无冰川户外环境，主体、场景与事件均与声明明确冲突。",
+      "latency_ms": 11158
+    },
+    "single": {
+      "engine_mode": "single_model_direct",
+      "llm_provider": "live_mllm (deepseek-flash)",
+      "display_status": "INCONSISTENT",
+      "display_label_zh": "脱离语境失实",
+      "binary_label": 1,
+      "confidence": 0.98,
+      "explanation": "配文称在冰岛冰川上用红色食用色素绘制北极熊，但图片显示室内展馆中的黄白色北极熊标本与岩石雪堆，既无红色染料也无冰川场景，图文明显不符，属脱离语境失实。",
+      "cited_evidence_ids": [],
+      "retry_count": 0,
+      "latency_ms": 37204
+    }
+  },
+  "deepseek-flash|0.22|NC_TEST_004": {
+    "sample_id": "NC_TEST_004",
+    "label": 1,
+    "full": {
+      "binary_label": 1,
+      "display_status": "INCONSISTENT",
+      "display_label_zh": "脱离语境失实",
+      "confidence": 0.7,
+      "insufficient_evidence": false,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [
+        "VN_TR_914535"
+      ],
+      "verdict_summary": "配文称画面为奥巴马与内塔尼亚胡2010年9月在白宫，但画面中与奥巴马握手的是白发男性（更符合穆巴拉克等人物），且检索证据VN_TR_914535显示2010年9月白宫东厅那场多方中东和谈场合的主角是奥巴马、穆巴拉克、阿巴斯、阿卜杜拉二世等，内塔尼亚胡并非握手主体，属人物张冠李戴。",
+      "valid_ev_count": 5,
+      "latency_ms": 29279
+    },
+    "no_feedback": {
+      "binary_label": 1,
+      "display_status": "INCONSISTENT",
+      "display_label_zh": "脱离语境失实",
+      "confidence": 0.7,
+      "insufficient_evidence": false,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [
+        "VN_TR_914535"
+      ],
+      "verdict_summary": "配文称画面为奥巴马与内塔尼亚胡2010年9月在白宫，但画面中与奥巴马握手的是白发男性（更符合穆巴拉克等人物），且检索证据VN_TR_914535显示2010年9月白宫东厅那场多方中东和谈场合的主角是奥巴马、穆巴拉克、阿巴斯、阿卜杜拉二世等，内塔尼亚胡并非握手主体，属人物张冠李戴。",
+      "valid_ev_count": 5,
+      "latency_ms": 29279
+    },
+    "no_decomp": {
+      "binary_label": 0,
+      "confidence": 0.82,
+      "explanation": "图片显示白宫多边会晤场景，奥巴马与一名白发官员握手，内塔尼亚胡在旁，符合2010年9月白宫中东会晤语境；配文称两人在白宫会面，未误指握手对象，整体图文一致。",
+      "insufficient_evidence": false,
+      "hit_ids": [
+        "VN_TR_267880",
+        "VN_TR_348856",
+        "VN_TR_249048",
+        "VN_TR_246187",
+        "VN_TR_914535"
+      ],
+      "valid_count": 5,
+      "latency_ms": 4354
+    },
+    "no_rag": {
+      "binary_label": 0,
+      "display_label_zh": "证据不足待核",
+      "verdict_summary": "画面为室内正式厅堂中两名着西装男子握手、背景有正装人群与铺绿布长桌，与配文所称的高层正式会晤类型内生吻合且无明显矛盾，但画面描述未提供可核对的人物身份特征（如肤色、面部）或白宫地标、时间线索，且外部检索证据为空，故触发保守模式，无法验证该图是否确为2010年9月白宫奥巴马—内塔尼亚胡会面。",
+      "latency_ms": 83711
+    },
+    "single": {
+      "engine_mode": "single_model_direct",
+      "llm_provider": "live_mllm (deepseek-flash)",
+      "display_status": "CONSISTENT",
+      "display_label_zh": "图文一致",
+      "binary_label": 0,
+      "confidence": 0.86,
+      "explanation": "图片显示奥巴马在白宫活动现场与人握手，身旁可见内塔尼亚胡及希拉里等官员，场景与2010年9月白宫中东和平会谈相符。配文仅说明奥巴马与内塔尼亚胡在白宫，未与实际画面矛盾，图文一致。",
+      "cited_evidence_ids": [],
+      "retry_count": 0,
+      "latency_ms": 11280
+    }
+  },
+  "deepseek-flash|0.22|NC_TEST_007": {
+    "sample_id": "NC_TEST_007",
+    "label": 0,
+    "full": {
+      "binary_label": 0,
+      "display_status": "INSUFFICIENT_EVIDENCE",
+      "display_label_zh": "证据不足待核",
+      "confidence": 0.66,
+      "insufficient_evidence": true,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [
+        "VN_TR_39747",
+        "VN_TR_515154"
+      ],
+      "verdict_summary": "画面中一只大型鹭类（苍鹭）叼着黄色小鱼振翅飞离水面，与配文所述“大蓝鹭从水中捕鱼后飞回岸边”在主体、动作与自然水域场景上内生高度吻合，未见任何矛盾；但画面背景仅为均一黄绿色水面，无 Culler Lake、Baker Park 等可识别地标与日期线索，且外部检索召回的两条证据（蟹市搬运、积雪卫星图）均与此无关，缺乏外部报道佐证，故判为证据不足待核（非失实）。",
+      "valid_ev_count": 2,
+      "latency_ms": 14993
+    },
+    "no_feedback": {
+      "binary_label": 0,
+      "display_status": "INSUFFICIENT_EVIDENCE",
+      "display_label_zh": "证据不足待核",
+      "confidence": 0.66,
+      "insufficient_evidence": true,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [
+        "VN_TR_39747",
+        "VN_TR_515154"
+      ],
+      "verdict_summary": "画面中一只大型鹭类（苍鹭）叼着黄色小鱼振翅飞离水面，与配文所述“大蓝鹭从水中捕鱼后飞回岸边”在主体、动作与自然水域场景上内生高度吻合，未见任何矛盾；但画面背景仅为均一黄绿色水面，无 Culler Lake、Baker Park 等可识别地标与日期线索，且外部检索召回的两条证据（蟹市搬运、积雪卫星图）均与此无关，缺乏外部报道佐证，故判为证据不足待核（非失实）。",
+      "valid_ev_count": 2,
+      "latency_ms": 14993
+    },
+    "no_decomp": {
+      "binary_label": 0,
+      "confidence": 0.96,
+      "explanation": "图片显示一只大蓝鹭在水面上方飞翔，喙中叼着鱼，周围有水珠，与配文所述从水中捕鱼后飞回岸边一致；检索片段与此无关，未提供反证。",
+      "insufficient_evidence": false,
+      "hit_ids": [
+        "VN_TR_39747",
+        "VN_TR_515154",
+        "VN_TR_44944",
+        "VN_TR_39317",
+        "VN_TR_112422"
+      ],
+      "valid_count": 2,
+      "latency_ms": 13528
+    },
+    "no_rag": {
+      "binary_label": 0,
+      "display_label_zh": "证据不足待核",
+      "verdict_summary": "画面清晰呈现一只灰蓝色大型涉禽（与苍鹭一致）双翼张开、喙中叼鱼掠过水面的捕食瞬间，与配文所述主体、动作及水域场景内生高度吻合；但具体地点（Culler Lake / Baker Park / Frederick Md）与时间（Sept 2）缺少可辨识地标与外部证据佐证，检索证据为空，故切换保守模式判为证据不足待核。",
+      "latency_ms": 24350
+    },
+    "single": {
+      "engine_mode": "single_model_direct",
+      "llm_provider": "live_mllm (deepseek-flash)",
+      "display_status": "CONSISTENT",
+      "display_label_zh": "图文一致",
+      "binary_label": 0,
+      "confidence": 0.98,
+      "explanation": "图片中是一只大蓝鹭展翅离水飞行，长喙叼着一条小鱼，水珠飞溅，背景为绿色水面。这与配文描述的大蓝鹭从水中捕鱼后飞回岸边完全吻合，画面细节与文字叙述一致，无图文不符或脱离语境失实。",
+      "cited_evidence_ids": [],
+      "retry_count": 0,
+      "latency_ms": 2948
+    }
+  },
+  "deepseek-flash|0.22|NC_TEST_009": {
+    "sample_id": "NC_TEST_009",
+    "label": 0,
+    "full": {
+      "binary_label": 0,
+      "display_status": "INSUFFICIENT_EVIDENCE",
+      "display_label_zh": "证据不足待核",
+      "confidence": 0.62,
+      "insufficient_evidence": true,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [
+        "VN_TR_40521",
+        "VN_TR_153023",
+        "VN_TR_41901",
+        "VN_TR_44514",
+        "E013"
+      ],
+      "verdict_summary": "画面为一名室内女性手持封面印有“MAEVE BINCHY”字样的书籍与宣传册的近景，与配文所述爱尔兰畅销作家Maeve Binchy的讣告主题无明显内生矛盾，但检索到的外部证据全部与Maeve Binchy无关（涉及Hillary Clinton、TPP部长合影、Erika Christakis、Rahama Sadau、深中通道等），无法核实画面人物身份、拍摄时间地点及死亡信息，故判为证据不足待核。",
+      "valid_ev_count": 5,
+      "latency_ms": 16333
+    },
+    "no_feedback": {
+      "binary_label": 0,
+      "display_status": "INSUFFICIENT_EVIDENCE",
+      "display_label_zh": "证据不足待核",
+      "confidence": 0.62,
+      "insufficient_evidence": true,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [
+        "VN_TR_40521",
+        "VN_TR_153023",
+        "VN_TR_41901",
+        "VN_TR_44514",
+        "E013"
+      ],
+      "verdict_summary": "画面为一名室内女性手持封面印有“MAEVE BINCHY”字样的书籍与宣传册的近景，与配文所述爱尔兰畅销作家Maeve Binchy的讣告主题无明显内生矛盾，但检索到的外部证据全部与Maeve Binchy无关（涉及Hillary Clinton、TPP部长合影、Erika Christakis、Rahama Sadau、深中通道等），无法核实画面人物身份、拍摄时间地点及死亡信息，故判为证据不足待核。",
+      "valid_ev_count": 5,
+      "latency_ms": 16333
+    },
+    "no_decomp": {
+      "binary_label": 0,
+      "confidence": 0.88,
+      "explanation": "图片中女性手持封面印有“MAEVE BINCHY”的书籍，与配文所指爱尔兰畅销作家 Maeve Binchy 相符；配文称其7月30日去世、享年72岁及作品改编电影，均与其公开生平一致。外部检索片段无关，未提供反证。",
+      "insufficient_evidence": false,
+      "hit_ids": [
+        "VN_TR_42466",
+        "VN_TR_293884",
+        "VN_TR_419850",
+        "VN_TR_372079",
+        "VN_TR_46123"
+      ],
+      "valid_count": 2,
+      "latency_ms": 3108
+    },
+    "no_rag": {
+      "binary_label": 0,
+      "display_label_zh": "证据不足待核",
+      "verdict_summary": "配文为爱尔兰作家 Maeve Binchy 的讣告声明（7月30日去世，享年72岁，代表作《Circle of Friends》被改编为电影），画面为一名中年女性在室内手持印有“MAEVE BINCHY”字样的书册合影；图文在主题上相互呼应、无可证伪的内生矛盾，且检索证据为空，故在保守模式下判为证据不足待核，持书者身份需外部档案核实。",
+      "latency_ms": 16858
+    },
+    "single": {
+      "engine_mode": "single_model_direct",
+      "llm_provider": "live_mllm (deepseek-flash)",
+      "display_status": "CONSISTENT",
+      "display_label_zh": "图文一致",
+      "binary_label": 0,
+      "confidence": 0.97,
+      "explanation": "图片中女性手持封面印有“MAEVE BINCHY”的书籍，身份与配文所称爱尔兰畅销作家梅芙·宾奇相符，配文介绍其代表作及去世讣告，图文呼应一致，未见脱离语境或失实。",
+      "cited_evidence_ids": [],
+      "retry_count": 0,
+      "latency_ms": 1741
+    }
+  },
+  "deepseek-flash|0.22|NC_TEST_008": {
+    "sample_id": "NC_TEST_008",
+    "label": 1,
+    "full": {
+      "binary_label": 0,
+      "display_status": "INSUFFICIENT_EVIDENCE",
+      "display_label_zh": "证据不足待核",
+      "confidence": 0.52,
+      "insufficient_evidence": true,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [],
+      "verdict_summary": "画面为一名穿灰色西装、系红色领结的男子从蓝绿色复古轿车车窗探身的特写，与配文所述“Randall Park在电影《The Interview》中饰演金正恩”的剧照语境不相矛盾；但检索召回的外部证据全部指向希拉里·克林顿、朝韩外交及朝鲜阅兵等其他事件，与配文声明完全无关，无法证实亦无法证伪，故触发保守模式判为证据不足。",
+      "valid_ev_count": 5,
+      "latency_ms": 27431
+    },
+    "no_feedback": {
+      "binary_label": 0,
+      "display_status": "INSUFFICIENT_EVIDENCE",
+      "display_label_zh": "证据不足待核",
+      "confidence": 0.52,
+      "insufficient_evidence": true,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [],
+      "verdict_summary": "画面为一名穿灰色西装、系红色领结的男子从蓝绿色复古轿车车窗探身的特写，与配文所述“Randall Park在电影《The Interview》中饰演金正恩”的剧照语境不相矛盾；但检索召回的外部证据全部指向希拉里·克林顿、朝韩外交及朝鲜阅兵等其他事件，与配文声明完全无关，无法证实亦无法证伪，故触发保守模式判为证据不足。",
+      "valid_ev_count": 5,
+      "latency_ms": 27431
+    },
+    "no_decomp": {
+      "binary_label": 0,
+      "confidence": 0.9,
+      "explanation": "图片为兰道尔·朴在《刺杀金正恩》中饰演金正恩的剧照，配文所述电影及索尼被黑背景与该剧照相符；检索片段为无关军机内容，不能构成反证。",
+      "insufficient_evidence": false,
+      "hit_ids": [
+        "VN_TR_340822",
+        "VN_TR_395020",
+        "VN_TR_44514",
+        "VN_TR_349771",
+        "VN_TR_222764"
+      ],
+      "valid_count": 1,
+      "latency_ms": 3873
+    },
+    "no_rag": {
+      "binary_label": 0,
+      "display_label_zh": "证据不足待核",
+      "verdict_summary": "画面仅显示一名身穿灰色西装、系红色领结的亚裔男子坐在蓝绿色复古车内微笑，没有面部、字幕或场景线索能独立确认其为 Randall Park 或《The Interview》剧照；外部证据检索结果为空，图文之间没有明显矛盾，因此按保守模式判为证据不足待核。",
+      "latency_ms": 12514
+    },
+    "single": {
+      "engine_mode": "single_model_direct",
+      "llm_provider": "live_mllm (deepseek-flash)",
+      "display_status": "CONSISTENT",
+      "display_label_zh": "图文一致",
+      "binary_label": 0,
+      "confidence": 0.95,
+      "explanation": "图片显示兰道尔·朴在《采访》中饰演金正恩的剧照，灰色西装、红领结及蓝色汽车造型与配文所述吻合；配文提及该片引发索尼遭袭疑与朝鲜有关的背景，图文语境一致，未见脱离语境失实。",
+      "cited_evidence_ids": [],
+      "retry_count": 0,
+      "latency_ms": 1942
+    }
+  },
+  "deepseek-flash|0.22|NC_TEST_012": {
+    "sample_id": "NC_TEST_012",
+    "label": 1,
+    "full": {
+      "binary_label": 1,
+      "display_status": "INCONSISTENT",
+      "display_label_zh": "脱离语境失实",
+      "confidence": 0.93,
+      "insufficient_evidence": false,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [
+        "VN_TR_233926",
+        "VN_TR_94745",
+        "VN_TR_362504",
+        "VN_TR_304986"
+      ],
+      "verdict_summary": "画面舞台地面明确印有“2012”字样，对应2012年共和党初选辩论周期，而配文声称的Marco Rubio、Ben Carson、Donald Trump、Ted Cruz同台辩论实际发生于2015-2016年周期，人物与年份严重错位，构成张冠李戴式脱离语境失实。",
+      "valid_ev_count": 5,
+      "latency_ms": 14272
+    },
+    "no_feedback": {
+      "binary_label": 1,
+      "display_status": "INCONSISTENT",
+      "display_label_zh": "脱离语境失实",
+      "confidence": 0.93,
+      "insufficient_evidence": false,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [
+        "VN_TR_233926",
+        "VN_TR_94745",
+        "VN_TR_362504",
+        "VN_TR_304986"
+      ],
+      "verdict_summary": "画面舞台地面明确印有“2012”字样，对应2012年共和党初选辩论周期，而配文声称的Marco Rubio、Ben Carson、Donald Trump、Ted Cruz同台辩论实际发生于2015-2016年周期，人物与年份严重错位，构成张冠李戴式脱离语境失实。",
+      "valid_ev_count": 5,
+      "latency_ms": 14272
+    },
+    "no_decomp": {
+      "binary_label": 1,
+      "confidence": 0.97,
+      "explanation": "图片舞台清楚显示“2012”共和党候选人辩论，登场者并非特朗普、卢比奥、卡森、克鲁兹。参考片段显示这四人参加的是2016年辩论，配文却把2016年反ISIS言论套在2012年旧图上，属脱离语境失实。",
+      "insufficient_evidence": false,
+      "hit_ids": [
+        "VN_TR_336011",
+        "VN_TR_233926",
+        "VN_TR_304986",
+        "VN_TR_87636",
+        "VN_TR_438935"
+      ],
+      "valid_count": 5,
+      "latency_ms": 2929
+    },
+    "no_rag": {
+      "binary_label": 1,
+      "display_label_zh": "脱离语境失实",
+      "verdict_summary": "画面实为标有“2012”“THE REPUBLICAN CANDIDATES DEBATE”字样的2012年共和党辩论舞台（六名西装候选人），而配文称特朗普、卡森、卢比奥、克鲁兹在“周二的辩论”上对ISIS发表强硬言论，人物身份与年份均严重错位，属旧图新用/张冠李戴。",
+      "latency_ms": 14054
+    },
+    "single": {
+      "engine_mode": "single_model_direct",
+      "llm_provider": "live_mllm (deepseek-flash)",
+      "display_status": "INCONSISTENT",
+      "display_label_zh": "脱离语境失实",
+      "binary_label": 1,
+      "confidence": 0.98,
+      "explanation": "配文称鲁比奥、卡森、特朗普和克鲁兹在周二的辩论中强硬抨击ISIS，但图片明确显示为2012年NBC共和党候选人辩论。这四人当时均未参选总统，配文所述场景与2012年图片不符，属于脱离语境失实。",
+      "cited_evidence_ids": [],
+      "retry_count": 0,
+      "latency_ms": 1811
+    }
+  },
+  "deepseek-flash|0.22|NC_TEST_011": {
+    "sample_id": "NC_TEST_011",
+    "label": 0,
+    "full": {
+      "binary_label": 0,
+      "display_status": "CONSISTENT",
+      "display_label_zh": "图文一致",
+      "confidence": 0.71,
+      "insufficient_evidence": false,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [
+        "VN_TR_100076"
+      ],
+      "verdict_summary": "画面中左侧白袍白帽老年男性（教宗方济各）坐于高背椅并望向绿色大理石讲台后穿深色西装、戴眼镜的男子（吻合潘基文形象），与配文“方济各看向潘基文发言”相符；场景为联合国大会式会议厅，且外部证据确认该照片为2015年9月25日纽约联合国总部可持续发展峰会全体会议开幕式，主体、场景与事件逻辑一致。",
+      "valid_ev_count": 5,
+      "latency_ms": 35963
+    },
+    "no_feedback": {
+      "binary_label": 0,
+      "display_status": "CONSISTENT",
+      "display_label_zh": "图文一致",
+      "confidence": 0.71,
+      "insufficient_evidence": false,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [
+        "VN_TR_100076"
+      ],
+      "verdict_summary": "画面中左侧白袍白帽老年男性（教宗方济各）坐于高背椅并望向绿色大理石讲台后穿深色西装、戴眼镜的男子（吻合潘基文形象），与配文“方济各看向潘基文发言”相符；场景为联合国大会式会议厅，且外部证据确认该照片为2015年9月25日纽约联合国总部可持续发展峰会全体会议开幕式，主体、场景与事件逻辑一致。",
+      "valid_ev_count": 5,
+      "latency_ms": 35963
+    },
+    "no_decomp": {
+      "binary_label": 0,
+      "confidence": 0.86,
+      "explanation": "配文称教宗方济各在联合国可持续发展峰会全体会议开幕时望向潘基文；图片显示教宗坐在左下方抬头看向讲台，讲台上潘基文正在发言，场景与检索到的2015年9月25日联合国峰会报道一致，图文语境相符。",
+      "insufficient_evidence": false,
+      "hit_ids": [
+        "VN_TR_100076",
+        "VN_TR_136477",
+        "VN_TR_174064",
+        "VN_TR_289316",
+        "VN_TR_219225"
+      ],
+      "valid_count": 5,
+      "latency_ms": 3176
+    },
+    "no_rag": {
+      "binary_label": 0,
+      "display_label_zh": "证据不足待核",
+      "verdict_summary": "画面中左侧米色高背椅上的白袍白帽老者与右侧绿色大理石讲台后低头念稿的西装男子，与配文所称“教宗方济各在左、联合国秘书长潘基文发言”在画面层面高度吻合，且会议厅特征符合联合国大会堂，但外部证据检索为空，无法独立证实该场景确属联合国可持续发展峰会，故保守判为证据不足待核。",
+      "latency_ms": 28107
+    },
+    "single": {
+      "engine_mode": "single_model_direct",
+      "llm_provider": "live_mllm (deepseek-flash)",
+      "display_status": "CONSISTENT",
+      "display_label_zh": "图文一致",
+      "binary_label": 0,
+      "confidence": 0.96,
+      "explanation": "图片显示教宗方济各身穿白衣坐在左下方，抬头望向右侧讲台上的潘基文；潘基文正在联合国讲台前发言。配文所述人物位置、视线方向和联合国可持续发展峰会全体会议场景与画面吻合，未见脱离语境失实。",
+      "cited_evidence_ids": [],
+      "retry_count": 0,
+      "latency_ms": 2229
+    }
+  },
+  "deepseek-flash|0.22|NC_TEST_010": {
+    "sample_id": "NC_TEST_010",
+    "label": 1,
+    "full": {
+      "binary_label": 0,
+      "display_status": "INSUFFICIENT_EVIDENCE",
+      "display_label_zh": "证据不足待核",
+      "confidence": 0.56,
+      "insufficient_evidence": true,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [
+        "VN_TR_77266",
+        "VN_TR_176352",
+        "VN_TR_298021",
+        "VN_TR_172660",
+        "VN_TR_85849"
+      ],
+      "verdict_summary": "画面为户外竞选式巴士站台场景：多人鼓掌、有摄像三脚架和残缺英文标语，与配文所述“竞选集会”大体相符，但画面没有出现 Romney 的清晰面部，也没有校名或俄亥俄地标等可核验要素；检索到的 5 条证据都指向 Romney 在爱荷华州、得克萨斯州、南卡罗来纳州、坦帕等其他时间地点的活动，没有一条佐证“俄亥俄州北坎顿 Canton Hoover High School 周五集会”，因此无法确认图文对应，也未能证伪，所以按证据不足处理。",
+      "valid_ev_count": 5,
+      "latency_ms": 38142
+    },
+    "no_feedback": {
+      "binary_label": 0,
+      "display_status": "INSUFFICIENT_EVIDENCE",
+      "display_label_zh": "证据不足待核",
+      "confidence": 0.56,
+      "insufficient_evidence": true,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [
+        "VN_TR_77266",
+        "VN_TR_176352",
+        "VN_TR_298021",
+        "VN_TR_172660",
+        "VN_TR_85849"
+      ],
+      "verdict_summary": "画面为户外竞选式巴士站台场景：多人鼓掌、有摄像三脚架和残缺英文标语，与配文所述“竞选集会”大体相符，但画面没有出现 Romney 的清晰面部，也没有校名或俄亥俄地标等可核验要素；检索到的 5 条证据都指向 Romney 在爱荷华州、得克萨斯州、南卡罗来纳州、坦帕等其他时间地点的活动，没有一条佐证“俄亥俄州北坎顿 Canton Hoover High School 周五集会”，因此无法确认图文对应，也未能证伪，所以按证据不足处理。",
+      "valid_ev_count": 5,
+      "latency_ms": 38142
+    },
+    "no_decomp": {
+      "binary_label": 0,
+      "confidence": 0.65,
+      "explanation": "图片显示 Romney 在竞选巴士前出席户外集会，与配文所述竞选集会场景相符；检索片段仅涉其他时间地点的 Romney 活动，未提供图片被错配至他处的反证。",
+      "insufficient_evidence": false,
+      "hit_ids": [
+        "VN_TR_77266",
+        "VN_TR_102992",
+        "VN_TR_172660",
+        "VN_TR_285855",
+        "VN_TR_176352"
+      ],
+      "valid_count": 5,
+      "latency_ms": 11237
+    },
+    "no_rag": {
+      "binary_label": 0,
+      "display_label_zh": "证据不足待核",
+      "verdict_summary": "画面为户外白色巴士车顶高台上的助选式集会（三人站立、随行人员鼓掌、车印深蓝竞选类文字），与配文所述“Romney 竞选集会”在场景与事件类型上内生吻合、无明确矛盾；但画面中无任何可识别 Romney 本人的服装/面部线索、无 Canton Hoover High School 等可辨识地标、无日期标识，且外部证据库召回为空，无法核实人物身份与时空归属，故按保守模式判为证据不足待核。",
+      "latency_ms": 14524
+    },
+    "single": {
+      "engine_mode": "single_model_direct",
+      "llm_provider": "live_mllm (deepseek-flash)",
+      "display_status": "CONSISTENT",
+      "display_label_zh": "图文一致",
+      "binary_label": 0,
+      "confidence": 0.86,
+      "explanation": "配文称罗姆尼在俄亥俄州北坎顿的胡佛高中举行竞选集会。图中罗姆尼身穿红色夹克站在竞选巴士前，背景可见“JOBS, TAKE-HOME PAY”等竞选标语，场景与竞选活动相符，未见明显图文不符或脱离语境。",
+      "cited_evidence_ids": [],
+      "retry_count": 0,
+      "latency_ms": 2175
+    }
+  },
+  "deepseek-flash|0.22|NC_TEST_013": {
+    "sample_id": "NC_TEST_013",
+    "label": 0,
+    "full": {
+      "binary_label": 0,
+      "display_status": "INSUFFICIENT_EVIDENCE",
+      "display_label_zh": "证据不足待核",
+      "confidence": 0.58,
+      "insufficient_evidence": true,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [
+        "VN_TR_305123",
+        "VN_TR_121678",
+        "VN_TR_259194",
+        "VN_TR_98063",
+        "VN_TR_301063"
+      ],
+      "verdict_summary": "画面为金发女性穿蓝绿色外套在室内暗场舞台讲台前持麦演讲，讲台有“Hillary”标牌、右后有美国国旗，与配文所称希拉里·克林顿演讲在内生主体与事件逻辑上高度吻合，但检索证据均为希拉里在克利夫兰、费城、拉斯维加斯等地的其他场次演讲，无一条佐证2016年5月24日加州Commerce市IBEW Local 11这场活动，故判证据不足待核。",
+      "valid_ev_count": 5,
+      "latency_ms": 12587
+    },
+    "no_feedback": {
+      "binary_label": 0,
+      "display_status": "INSUFFICIENT_EVIDENCE",
+      "display_label_zh": "证据不足待核",
+      "confidence": 0.58,
+      "insufficient_evidence": true,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [
+        "VN_TR_305123",
+        "VN_TR_121678",
+        "VN_TR_259194",
+        "VN_TR_98063",
+        "VN_TR_301063"
+      ],
+      "verdict_summary": "画面为金发女性穿蓝绿色外套在室内暗场舞台讲台前持麦演讲，讲台有“Hillary”标牌、右后有美国国旗，与配文所称希拉里·克林顿演讲在内生主体与事件逻辑上高度吻合，但检索证据均为希拉里在克利夫兰、费城、拉斯维加斯等地的其他场次演讲，无一条佐证2016年5月24日加州Commerce市IBEW Local 11这场活动，故判证据不足待核。",
+      "valid_ev_count": 5,
+      "latency_ms": 12587
+    },
+    "no_decomp": {
+      "binary_label": 0,
+      "confidence": 0.62,
+      "explanation": "图片呈现希拉里·克林顿在舞台演讲，背景有“Hillary”标语和美国国旗元素，与配文所述竞选演讲主题相符；检索片段均为其他时间地点的相似活动，未提供反证，不能据此判定配文失实。",
+      "insufficient_evidence": false,
+      "hit_ids": [
+        "VN_TR_305123",
+        "VN_TR_259194",
+        "VN_TR_121678",
+        "VN_TR_222720",
+        "VN_TR_392431"
+      ],
+      "valid_count": 5,
+      "latency_ms": 4201
+    },
+    "no_rag": {
+      "binary_label": 0,
+      "display_label_zh": "证据不足待核",
+      "verdict_summary": "画面中浅色短发女性手持麦克风在挂有“Hillary”标牌与美国国旗的昏暗舞台演讲，与配文所称希拉里竞选演讲主体及事件高度吻合，无内生矛盾；但外部证据库检索为空，具体时间（2016年5月24日）与地点（Commerce, CA 的 IBEW Local 11）无法核实，故触发保守模式判为证据不足。",
+      "latency_ms": 9277
+    },
+    "single": {
+      "engine_mode": "single_model_direct",
+      "llm_provider": "live_mllm (deepseek-flash)",
+      "display_status": "CONSISTENT",
+      "display_label_zh": "图文一致",
+      "binary_label": 0,
+      "confidence": 0.93,
+      "explanation": "图片显示希拉里·克林顿在昏暗舞台上持麦克风演讲，背景有\"Hillary\"竞选标识与美国国旗，前景为观众剪影，与配文所述的2016年5月24日加州科默斯IBEW Local 11竞选活动场景相符，无明显图文矛盾。",
+      "cited_evidence_ids": [],
+      "retry_count": 0,
+      "latency_ms": 2083
+    }
+  },
+  "deepseek-flash|0.22|NC_TEST_015": {
+    "sample_id": "NC_TEST_015",
+    "label": 0,
+    "full": {
+      "binary_label": 0,
+      "display_status": "CONSISTENT",
+      "display_label_zh": "图文一致",
+      "confidence": 0.9,
+      "insufficient_evidence": false,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [
+        "VN_TR_195335",
+        "VN_TR_52074",
+        "VN_TR_63720"
+      ],
+      "verdict_summary": "画面为一名年长白人男性身穿深色西装、内搭白衬衫、系浅紫色花纹领带，在昏暗的室内配有美国国旗与金色鹰形旗杆顶饰；这与配文所称众议院议长博纳（John Boehner）在华盛顿国会大厦举行新闻发布会高度吻合，并且证据 VN_TR_195335 与配文的日期（2014年2月6日）、地点、人物和摄影署名（Pete Marovich/Bloomberg）逐项对应，因此图文一致。",
+      "valid_ev_count": 5,
+      "latency_ms": 12885
+    },
+    "no_feedback": {
+      "binary_label": 0,
+      "display_status": "CONSISTENT",
+      "display_label_zh": "图文一致",
+      "confidence": 0.9,
+      "insufficient_evidence": false,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [
+        "VN_TR_195335",
+        "VN_TR_52074",
+        "VN_TR_63720"
+      ],
+      "verdict_summary": "画面为一名年长白人男性身穿深色西装、内搭白衬衫、系浅紫色花纹领带，在昏暗的室内配有美国国旗与金色鹰形旗杆顶饰；这与配文所称众议院议长博纳（John Boehner）在华盛顿国会大厦举行新闻发布会高度吻合，并且证据 VN_TR_195335 与配文的日期（2014年2月6日）、地点、人物和摄影署名（Pete Marovich/Bloomberg）逐项对应，因此图文一致。",
+      "valid_ev_count": 5,
+      "latency_ms": 12885
+    },
+    "no_decomp": {
+      "binary_label": 0,
+      "confidence": 0.95,
+      "explanation": "图片人物确为众议院议长约翰·博纳（俄亥俄州共和党人），与配文所述2014年2月6日国会山新闻发布会场景及摄影师信息相符，参考片段标题内容与配文一致，未发现语境错置或失实。",
+      "insufficient_evidence": false,
+      "hit_ids": [
+        "VN_TR_195335",
+        "VN_TR_52074",
+        "VN_TR_63720",
+        "VN_TR_147017",
+        "VN_TR_151122"
+      ],
+      "valid_count": 5,
+      "latency_ms": 2084
+    },
+    "no_rag": {
+      "binary_label": 0,
+      "display_label_zh": "证据不足待核",
+      "verdict_summary": "画面为中老年白人男性身着深色西装、白衬衫和淡紫色印花领带的半身特写，背景可见局部美国国旗和金色鹰形装饰，与“美国众议院议长在华盛顿国会举行记者会”的配文在主体和场景上都有一定吻合；但画面没有文字 OCR，也没有可唯一识别的地标，而且没有拍到记者群和话筒等记者会要素，外部证据检索没有召回任何有效条目，因此无法核实人物身份、拍摄时间和地点，只能按保守模式判为证据不足。",
+      "latency_ms": 17029
+    },
+    "single": {
+      "engine_mode": "single_model_direct",
+      "llm_provider": "live_mllm (deepseek-flash)",
+      "display_status": "CONSISTENT",
+      "display_label_zh": "图文一致",
+      "binary_label": 0,
+      "confidence": 0.86,
+      "explanation": "图中人物可辨认为美国众议院议长约翰·博纳，与配文的人物身份、共和党俄亥俄州背景相符；背景可见国旗与鹰徽，符合国会活动场景，未见明显时间或事件错置，属正常新闻图注。",
+      "cited_evidence_ids": [],
+      "retry_count": 0,
+      "latency_ms": 3319
+    }
+  },
+  "deepseek-flash|0.22|NC_TEST_014": {
+    "sample_id": "NC_TEST_014",
+    "label": 1,
+    "full": {
+      "binary_label": 0,
+      "display_status": "INSUFFICIENT_EVIDENCE",
+      "display_label_zh": "证据不足待核",
+      "confidence": 0.55,
+      "insufficient_evidence": true,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [],
+      "verdict_summary": "画面为水面倒映高层建筑群的滨水城市夜景，与配文所称“从布鲁克林大桥公园拍摄的曼哈顿天际线”在主体与构图上内生吻合，但外呼证据均与本图无关，且画面呈深夜而非配文所称黄昏，无法核验具体时间与拍摄点位。",
+      "valid_ev_count": 5,
+      "latency_ms": 17568
+    },
+    "no_feedback": {
+      "binary_label": 0,
+      "display_status": "INSUFFICIENT_EVIDENCE",
+      "display_label_zh": "证据不足待核",
+      "confidence": 0.55,
+      "insufficient_evidence": true,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [],
+      "verdict_summary": "画面为水面倒映高层建筑群的滨水城市夜景，与配文所称“从布鲁克林大桥公园拍摄的曼哈顿天际线”在主体与构图上内生吻合，但外呼证据均与本图无关，且画面呈深夜而非配文所称黄昏，无法核验具体时间与拍摄点位。",
+      "valid_ev_count": 5,
+      "latency_ms": 17568
+    },
+    "no_decomp": {
+      "binary_label": 1,
+      "confidence": 0.9,
+      "explanation": "图片为夜晚水岸城市天际线，建筑低矮分散且中央有蓝色尖塔，与曼哈顿从布鲁克林大桥公园所见密集高楼及世贸中心一号楼不符，配文还称黄昏，明显图文不符。参考片段均为纽约其他事件，无佐证。",
+      "insufficient_evidence": false,
+      "hit_ids": [
+        "VN_TR_386604",
+        "VN_TR_340322",
+        "VN_TR_361793",
+        "VN_TR_95145",
+        "VN_TR_424678"
+      ],
+      "valid_count": 5,
+      "latency_ms": 3378
+    },
+    "no_rag": {
+      "binary_label": 0,
+      "display_label_zh": "证据不足待核",
+      "verdict_summary": "画面为夜间滨水现代高层天际线（含蓝色亮灯尖顶塔楼），与配文所称“从布鲁克林大桥公园拍摄的曼哈顿天际线”内生逻辑基本吻合，无明确张冠李戴或异地错位，但外部知识库未召回任何证据佐证拍摄时间地点，且“黄昏(dusk)”与画面“夜幕”存在轻微时相出入，故转入保守模式判为证据不足待核。",
+      "latency_ms": 14178
+    },
+    "single": {
+      "engine_mode": "single_model_direct",
+      "llm_provider": "live_mllm (deepseek-flash)",
+      "display_status": "INCONSISTENT",
+      "display_label_zh": "脱离语境失实",
+      "binary_label": 1,
+      "confidence": 0.93,
+      "explanation": "配文称纽约曼哈顿天际线从布鲁克林大桥公园拍摄，但图片中水岸天际线中央为一座细长蓝光高塔，周围建筑低矮，整体轮廓与曼哈顿标志性楼群明显不符，画面更似其他城市夜景，故图文不符。",
+      "cited_evidence_ids": [],
+      "retry_count": 0,
+      "latency_ms": 2229
+    }
+  },
+  "deepseek-flash|0.22|NC_TEST_016": {
+    "sample_id": "NC_TEST_016",
+    "label": 1,
+    "full": {
+      "binary_label": 1,
+      "display_status": "INCONSISTENT",
+      "display_label_zh": "脱离语境失实",
+      "confidence": 0.72,
+      "insufficient_evidence": true,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [
+        "VN_TR_45168"
+      ],
+      "verdict_summary": "配文声称画面人物为DC公立学校总校长Kaya Henderson在Wilson Building就关闭20所学校向市议会陈词，但画面实为一名灰白短发、戴细框眼镜的年长女性特写，与Kaya Henderson（案发时期为四十岁上下、深色短发的非裔女性）外貌特征明显不符；唯一召回的外部证据指向另一场无关听证会，无法佐证配文，故判为脱离语境失实。",
+      "valid_ev_count": 1,
+      "latency_ms": 16157
+    },
+    "no_feedback": {
+      "binary_label": 1,
+      "display_status": "INCONSISTENT",
+      "display_label_zh": "脱离语境失实",
+      "confidence": 0.72,
+      "insufficient_evidence": true,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [
+        "VN_TR_45168"
+      ],
+      "verdict_summary": "配文声称画面人物为DC公立学校总校长Kaya Henderson在Wilson Building就关闭20所学校向市议会陈词，但画面实为一名灰白短发、戴细框眼镜的年长女性特写，与Kaya Henderson（案发时期为四十岁上下、深色短发的非裔女性）外貌特征明显不符；唯一召回的外部证据指向另一场无关听证会，无法佐证配文，故判为脱离语境失实。",
+      "valid_ev_count": 1,
+      "latency_ms": 16157
+    },
+    "no_decomp": {
+      "binary_label": 0,
+      "confidence": 0.82,
+      "explanation": "图片显示一位灰白短发、戴眼镜的黑人女性在听证会场合，形象与DC公立学校校长Kaya Henderson相符，场景符合在Wilson Building向DC Council发言的语境；检索片段为奥巴马谈叙利亚空袭，与配文无关，不构成反证。",
+      "insufficient_evidence": false,
+      "hit_ids": [
+        "VN_TR_209589",
+        "VN_TR_80753",
+        "VN_TR_400461",
+        "VN_TR_149153",
+        "VN_TR_356441"
+      ],
+      "valid_count": 1,
+      "latency_ms": 3908
+    },
+    "no_rag": {
+      "binary_label": 1,
+      "display_label_zh": "脱离语境失实",
+      "verdict_summary": "配文称画面人物为2012年11月15日在Wilson Building向DC议会陈述关闭20所学校提案的DC公立学校总监Kaya Henderson，但画面实际为一名银白色短发、戴细框眼镜的年长女性，与Kaya Henderson当时约42岁、深色短发的公众形象存在明显不符，且外部检索无任何证据佐证，属人物身份存疑的疑似张冠李戴。",
+      "latency_ms": 16699
+    },
+    "single": {
+      "engine_mode": "single_model_direct",
+      "llm_provider": "live_mllm (deepseek-flash)",
+      "display_status": "CONSISTENT",
+      "display_label_zh": "图文一致",
+      "binary_label": 0,
+      "confidence": 0.86,
+      "explanation": "图中灰白短发、戴眼镜的女性与DC公立学校校长Kaya Henderson形象相符，场景也符合在Wilson Building出席市议会听证会。配文所述事件与画面人物、场合一致，未见明显脱离语境失实。",
+      "cited_evidence_ids": [],
+      "retry_count": 0,
+      "latency_ms": 3619
+    }
+  },
+  "deepseek-flash|0.22|NC_TEST_017": {
+    "sample_id": "NC_TEST_017",
+    "label": 0,
+    "full": {
+      "binary_label": 0,
+      "display_status": "INSUFFICIENT_EVIDENCE",
+      "display_label_zh": "证据不足待核",
+      "confidence": 0.58,
+      "insufficient_evidence": true,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [
+        "VN_TR_74827",
+        "VN_TR_277300",
+        "VN_TR_278617",
+        "VN_TR_258527",
+        "VN_TR_128342"
+      ],
+      "verdict_summary": "画面为金色齐肩短发女性昂首微笑的近景特写，与配文所称 Hillary Clinton 在活动前微笑的人像描述内生吻合，未见人物/动作/场景矛盾；但检索到的外部档案仅涉及 Biden、2014年6月13日 Lisner Auditorium、2013年9月9日白宫等其它场合，无一条对应“2014年5月14日世界银行华盛顿”事件，故无法核实亦无法证伪，切换保守模式判为证据不足。",
+      "valid_ev_count": 5,
+      "latency_ms": 15985
+    },
+    "no_feedback": {
+      "binary_label": 0,
+      "display_status": "INSUFFICIENT_EVIDENCE",
+      "display_label_zh": "证据不足待核",
+      "confidence": 0.58,
+      "insufficient_evidence": true,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [
+        "VN_TR_74827",
+        "VN_TR_277300",
+        "VN_TR_278617",
+        "VN_TR_258527",
+        "VN_TR_128342"
+      ],
+      "verdict_summary": "画面为金色齐肩短发女性昂首微笑的近景特写，与配文所称 Hillary Clinton 在活动前微笑的人像描述内生吻合，未见人物/动作/场景矛盾；但检索到的外部档案仅涉及 Biden、2014年6月13日 Lisner Auditorium、2013年9月9日白宫等其它场合，无一条对应“2014年5月14日世界银行华盛顿”事件，故无法核实亦无法证伪，切换保守模式判为证据不足。",
+      "valid_ev_count": 5,
+      "latency_ms": 15985
+    },
+    "no_decomp": {
+      "binary_label": 0,
+      "confidence": 0.58,
+      "explanation": "图片为希拉里微笑特写，与配文所述人物及“smiles”动作相符。检索到的片段多为其他日期、场合的希拉里活动，未提供直接反证证明该图并非2014年5月14日世界银行活动。无法证伪，故倾向判为图文一致。",
+      "insufficient_evidence": false,
+      "hit_ids": [
+        "VN_TR_277300",
+        "VN_TR_128342",
+        "VN_TR_303438",
+        "VN_TR_216545",
+        "VN_TR_173066"
+      ],
+      "valid_count": 5,
+      "latency_ms": 6373
+    },
+    "no_rag": {
+      "binary_label": 0,
+      "display_label_zh": "证据不足待核",
+      "verdict_summary": "画面中金发齐肩短发中老年女性微笑特写与配文字希拉里·克林顿（Hillary Clinton）2014年5月14日在世界银行演讲前微笑的描述在主体外貌与动作逻辑上内生吻合，但外部证据库无任何可核验报道，时空要素无法外部佐证，故切换保守模式判为证据不足待核。",
+      "latency_ms": 11757
+    },
+    "single": {
+      "engine_mode": "single_model_direct",
+      "llm_provider": "live_mllm (deepseek-flash)",
+      "display_status": "CONSISTENT",
+      "display_label_zh": "图文一致",
+      "binary_label": 0,
+      "confidence": 0.82,
+      "explanation": "配文称图片为2014年5月14日希拉里·克林顿在华盛顿世界银行演讲前微笑的资料照，图中人物确为希拉里，面带微笑，背景与场合无明显冲突，图文基本一致。",
+      "cited_evidence_ids": [],
+      "retry_count": 0,
+      "latency_ms": 1876
+    }
+  },
+  "deepseek-flash|0.22|NC_TEST_018": {
+    "sample_id": "NC_TEST_018",
+    "label": 1,
+    "full": {
+      "binary_label": 0,
+      "display_status": "INSUFFICIENT_EVIDENCE",
+      "display_label_zh": "证据不足待核",
+      "confidence": 0.5,
+      "insufficient_evidence": true,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [
+        "VN_TR_305123",
+        "VN_TR_109877",
+        "VN_TR_45439"
+      ],
+      "verdict_summary": "画面为雨天现代玻璃幕墙建筑前两名西装男子在黑色大伞下与随行人员聚集，与配文“Rev Jesse L Jackson 在克利夫兰凯霍加县选举委员会外问候排队选民”在内生逻辑上不冲突（雨天、户外、公众人物被随行人员簇拥），但画面无选举委员会标识、无法确认杰西·杰克逊身份与排队选民；外部检索证据均为其他州/其他事件的投票场景，无一指向该事件，故判证据不足待核。",
+      "valid_ev_count": 3,
+      "latency_ms": 20399
+    },
+    "no_feedback": {
+      "binary_label": 0,
+      "display_status": "INSUFFICIENT_EVIDENCE",
+      "display_label_zh": "证据不足待核",
+      "confidence": 0.5,
+      "insufficient_evidence": true,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [
+        "VN_TR_305123",
+        "VN_TR_109877",
+        "VN_TR_45439"
+      ],
+      "verdict_summary": "画面为雨天现代玻璃幕墙建筑前两名西装男子在黑色大伞下与随行人员聚集，与配文“Rev Jesse L Jackson 在克利夫兰凯霍加县选举委员会外问候排队选民”在内生逻辑上不冲突（雨天、户外、公众人物被随行人员簇拥），但画面无选举委员会标识、无法确认杰西·杰克逊身份与排队选民；外部检索证据均为其他州/其他事件的投票场景，无一指向该事件，故判证据不足待核。",
+      "valid_ev_count": 3,
+      "latency_ms": 20399
+    },
+    "no_decomp": {
+      "binary_label": 1,
+      "confidence": 0.72,
+      "explanation": "配文称Jesse Jackson在克利夫兰Cuyahoga县选举委员会外问候排队选民，但图片只见雨中一小群西装人员与随从，未见Jesse Jackson或排队选民；检索片段也为其他俄亥俄选举活动，无法支持该具体场景，图文脱离语境。",
+      "insufficient_evidence": false,
+      "hit_ids": [
+        "VN_TR_305123",
+        "VN_TR_372634",
+        "VN_TR_109877",
+        "VN_TR_222789",
+        "VN_TR_42610"
+      ],
+      "valid_count": 3,
+      "latency_ms": 13008
+    },
+    "no_rag": {
+      "binary_label": 0,
+      "display_label_zh": "证据不足待核",
+      "verdict_summary": "画面为雨天城市建筑外两名西装男子并肩行走并有多名行人撑伞的抓拍，与配文所述“牧师 Jesse Jackson 在克利夫兰选举委员会外问候排队选民”在场景氛围上不冲突，但画面无可辨识人物身份特征、无投票站标识或排队选民队列，且外部证据为空，无法证实亦无法证伪，故判为证据不足待核。",
+      "latency_ms": 15935
+    },
+    "single": {
+      "engine_mode": "single_model_direct",
+      "llm_provider": "live_mllm (deepseek-flash)",
+      "display_status": "CONSISTENT",
+      "display_label_zh": "图文一致",
+      "binary_label": 0,
+      "confidence": 0.62,
+      "explanation": "图中可见一名穿西装、戴眼镜的非裔男子在雨中与随行人员及民众在建筑外交流，场景与配文所述在选举委员会外问候选民基本相符；画面未显示排队人群可能只是取景局部，未见明显图文矛盾。",
+      "cited_evidence_ids": [],
+      "retry_count": 0,
+      "latency_ms": 11575
+    }
+  },
+  "deepseek-flash|0.22|NC_TEST_019": {
+    "sample_id": "NC_TEST_019",
+    "label": 0,
+    "full": {
+      "binary_label": 0,
+      "display_status": "INSUFFICIENT_EVIDENCE",
+      "display_label_zh": "证据不足待核",
+      "confidence": 0.58,
+      "insufficient_evidence": true,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [
+        "VN_TR_335535",
+        "VN_TR_307658",
+        "VN_TR_336011",
+        "VN_TR_100718",
+        "VN_TR_220751"
+      ],
+      "verdict_summary": "画面确为特朗普在印有“MAKE AMERICA GREAT AGAIN!”的竞选舞台前向人群挥手，主体与事件类型（竞选集会）与配文吻合；但画面没有任何航母甲板或舰艇结构的可辨识线索，也无Mount Pleasant地标，检索到的外部证据均为其他时间地点的特朗普集会（亚利桑那、Ft Myers、西棕榈滩、得梅因等），既未证实也无法证伪“在USS Yorktown航母上举行”这一核心时空声明，因缺乏外部佐证而切换保守模式判为证据不足待核。",
+      "valid_ev_count": 5,
+      "latency_ms": 17254
+    },
+    "no_feedback": {
+      "binary_label": 0,
+      "display_status": "INSUFFICIENT_EVIDENCE",
+      "display_label_zh": "证据不足待核",
+      "confidence": 0.58,
+      "insufficient_evidence": true,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [
+        "VN_TR_335535",
+        "VN_TR_307658",
+        "VN_TR_336011",
+        "VN_TR_100718",
+        "VN_TR_220751"
+      ],
+      "verdict_summary": "画面确为特朗普在印有“MAKE AMERICA GREAT AGAIN!”的竞选舞台前向人群挥手，主体与事件类型（竞选集会）与配文吻合；但画面没有任何航母甲板或舰艇结构的可辨识线索，也无Mount Pleasant地标，检索到的外部证据均为其他时间地点的特朗普集会（亚利桑那、Ft Myers、西棕榈滩、得梅因等），既未证实也无法证伪“在USS Yorktown航母上举行”这一核心时空声明，因缺乏外部佐证而切换保守模式判为证据不足待核。",
+      "valid_ev_count": 5,
+      "latency_ms": 17254
+    },
+    "no_decomp": {
+      "binary_label": 0,
+      "confidence": 0.62,
+      "explanation": "图片显示特朗普在“Make America Great Again”背景前挥手，符合竞选集会场景；配文所述USS Yorktown集会地点无法由检索片段证伪，片段仅为其他场次集会，未形成矛盾。",
+      "insufficient_evidence": false,
+      "hit_ids": [
+        "VN_TR_307658",
+        "VN_TR_100718",
+        "VN_TR_285855",
+        "VN_TR_236854",
+        "VN_TR_362228"
+      ],
+      "valid_count": 5,
+      "latency_ms": 4570
+    },
+    "no_rag": {
+      "binary_label": 0,
+      "display_label_zh": "证据不足待核",
+      "verdict_summary": "画面中浅色头发、深色西装红领带男子在MAGA背景前挥手，与特朗普竞选集会场景内生吻合；但无外部证据核实活动是否于周一在芒特普莱森特的约克城号航母上举行，时空信息无法确证，故判证据不足待核。",
+      "latency_ms": 16513
+    },
+    "single": {
+      "engine_mode": "single_model_direct",
+      "llm_provider": "live_mllm (deepseek-flash)",
+      "display_status": "CONSISTENT",
+      "display_label_zh": "图文一致",
+      "binary_label": 0,
+      "confidence": 0.78,
+      "explanation": "图片显示特朗普在“Make America Great Again”竞选背景板前挥手，现场有旗杆与人群，符合竞选集会场景。配文称其在南卡约克城号航母上举行集会，图像信息未见明显矛盾，无法判定为脱离语境失实。",
+      "cited_evidence_ids": [],
+      "retry_count": 0,
+      "latency_ms": 2515
+    }
+  },
+  "deepseek-flash|0.22|NC_TEST_020": {
+    "sample_id": "NC_TEST_020",
+    "label": 1,
+    "full": {
+      "binary_label": 1,
+      "display_status": "INCONSISTENT",
+      "display_label_zh": "脱离语境失实",
+      "confidence": 0.85,
+      "insufficient_evidence": false,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [
+        "VN_TR_377763",
+        "VN_TR_382049",
+        "VN_TR_356005",
+        "VN_TR_376211"
+      ],
+      "verdict_summary": "配文声称的2015年第88届拼字比赛并列冠军为女生Vanya Shivashankar与男生Gokul Venkatachalam，但画面实为两名年轻男性同台竞技庆祝，且检索档案指向2016年（Jairam Hathwar/Nihar Janga）与2014年（Ansun Sujoe/Sriram Hathwar）等其他届次的并列冠军合影，人物身份与届次均不符，属张冠李戴式脱离语境失实。",
+      "valid_ev_count": 5,
+      "latency_ms": 18149
+    },
+    "no_feedback": {
+      "binary_label": 1,
+      "display_status": "INCONSISTENT",
+      "display_label_zh": "脱离语境失实",
+      "confidence": 0.85,
+      "insufficient_evidence": false,
+      "re_retrieval_triggered": false,
+      "cited_evidence_ids": [
+        "VN_TR_377763",
+        "VN_TR_382049",
+        "VN_TR_356005",
+        "VN_TR_376211"
+      ],
+      "verdict_summary": "配文声称的2015年第88届拼字比赛并列冠军为女生Vanya Shivashankar与男生Gokul Venkatachalam，但画面实为两名年轻男性同台竞技庆祝，且检索档案指向2016年（Jairam Hathwar/Nihar Janga）与2014年（Ansun Sujoe/Sriram Hathwar）等其他届次的并列冠军合影，人物身份与届次均不符，属张冠李戴式脱离语境失实。",
+      "valid_ev_count": 5,
+      "latency_ms": 18149
+    },
+    "no_decomp": {
+      "binary_label": 0,
+      "confidence": 0.86,
+      "explanation": "配文指第88届斯克里普斯全国拼字大赛并列冠军为Vanya Shivashankar与Gokul Venkatachalam；该届为2015年，冠军确为二人。图片中两名参赛者在紫色六边形舞台庆祝，与2015年决赛场景及人物相符。检索片段涉及2014、2016年其他冠军，但不构成反证。",
+      "insufficient_evidence": false,
+      "hit_ids": [
+        "VN_TR_376211",
+        "VN_TR_377763",
+        "VN_TR_382049",
+        "VN_TR_356005",
+        "VN_TR_249943"
+      ],
+      "valid_count": 5,
+      "latency_ms": 15704
+    },
+    "no_rag": {
+      "binary_label": 1,
+      "display_label_zh": "脱离语境失实",
+      "verdict_summary": "配文宣称2015年第88届全美拼字比赛并列冠军Vanya Shivashankar（女生）与Gokul Venkatachalam，但画面实为两名年轻男子在科技感舞台上做提篮、抬腿、举拳的综艺/游戏式动态动作，既无冠军奖杯或宣布场景，也无任何机构标识或拼字比赛要素，人物性别组合与事件动作均生硬冲突。",
+      "latency_ms": 19167
+    },
+    "single": {
+      "engine_mode": "single_model_direct",
+      "llm_provider": "live_mllm (deepseek-flash)",
+      "display_status": "CONSISTENT",
+      "display_label_zh": "图文一致",
+      "binary_label": 0,
+      "confidence": 0.93,
+      "explanation": "配文称两人为第88届Scripps全国拼字比赛共同冠军；图片显示两名参赛者在舞台上庆祝，左侧一人举奖杯，场景与拼字比赛颁奖相符，图文一致。",
+      "cited_evidence_ids": [],
+      "retry_count": 0,
+      "latency_ms": 2098
+    }
+  }
+}

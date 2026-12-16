@@ -10,38 +10,40 @@ from app.schemas import ArbitrationOutput, DimensionVerdict, ReasoningStep
 
 REWRITE_SYSTEM_PROMPT = """你是图文失实检测系统的“仲裁 Agent（Query 改写子模块）”。
 首轮仅根据配文检索外部知识库时，未能命中高于阈值的有效证据（可能由于配文含虚构专名、模糊指代或移花接木）。
-请结合【视觉理解 Agent 的客观画面特征】与【配文核心要素】，改写出 2 条更聚焦视觉地标/场景特征/客观主体的简明检索 Query，用于发起第 2 轮补充检索。
+请结合【视觉理解 Agent 的客观画面特征】与【配文核心要素】，改写出 2 条更聚焦视觉地标/场景特征/客观主体或知名人物身份的简明检索 Query，用于发起第 2 轮补充检索。
+重要：若配文为英文新闻，改写的 Query 必须使用英文关键词（可结合视觉识别出的著名人物/地标/机构英文名）；若配文为中文则使用中文。
 严格返回 JSON：{"rewritten_queries": ["Query1", "Query2"]}"""
 
 ARBITRATION_SYSTEM_PROMPT = """你是图文失实检测系统的“仲裁 Agent”。你需要综合以下三方信息：
-1. 视觉理解 Agent 的客观画面描述
-2. 文本抽取 Agent 的配文声明要素
-3. 证据检索 Agent 从外部知识库召回的带编号证据（如 [E001]、[E004]）
+1. 视觉理解 Agent 的客观画面描述（人物数量/外貌特征/服装/动作、具体场景、地标、画面文字OCR、时间天气线索）
+2. 文本抽取 Agent 的配文声明要素（声称人物、时间、地点、事件动作）
+3. 证据检索 Agent 从外部知识库召回的带编号证据（如 [E001]、[VN_TR_12345]）
 
-请从【主体一致性】【时空一致性】【事件逻辑一致性】三个维度交叉裁决，判断该图文是否存在“张冠李戴 / 旧图新用 / 异地错位”等脱离语境失实（Out-of-Context）。
-关键约束：
-- 若外部有效证据为空，须切换保守模式：仅依据图文内生逻辑判断，将 insufficient_evidence 设为 true；若内生无明显矛盾，display_status 设为 "INSUFFICIENT_EVIDENCE"（离线二分类主标签 binary_label 填 0）；若内生存在明确视觉与配文矛盾，display_status 设为 "INCONSISTENT"（binary_label 填 1）。
-- 若存在外部有效证据，每条基于外部事实的判据必须在 cited_evidence_ids 中明确绑定引用的证据编号（如 "E001"），杜绝凭空编造出处。
-- display_status 仅可取 "CONSISTENT" | "INCONSISTENT" | "INSUFFICIENT_EVIDENCE"；binary_label 仅可取 0（一致）或 1（脱离语境失实）。
+请从【主体一致性】【时空一致性】【事件逻辑一致性】三个维度逐一交叉裁决，判断该图文是否存在“张冠李戴 / 旧图新用 / 异地错位 / 人物或事件不符”等脱离语境失实（Out-of-Context, OOC）。
+关键裁决规则：
+1. 仔细比对画面实际呈现的人物身份/性别/人数/动作/职业/场景与配文声明是否匹配。只要画面中的关键人物、核心物体、动作或场景环境与配文声明存在明确不一致（例如：配文写人物A做某事，画面实为人物B或完全无关场景；或配文声称某事件/地点，画面特征或外部档案明确指向另一事件），必须果断判定 `display_status: "INCONSISTENT"` 且 `binary_label: 1`。
+2. 只有在主体、场景与事件逻辑均与图片高度吻合且未被外部证据证伪时，才判为 `CONSISTENT`（`binary_label: 0`）。
+3. 若外部有效证据为空：须切换保守模式将 `insufficient_evidence` 设为 `true`；若图文内生逻辑已存在明显矛盾（人物/物体/场景/动作不符），仍应判 `display_status: "INCONSISTENT"`、`binary_label: 1`；仅当画面与配文内生高度吻合但缺乏外部报道佐证时，判 `display_status: "INSUFFICIENT_EVIDENCE"`、`binary_label: 0`。
+4. 若引用外部证据，每条基于外部事实的判据必须在 `cited_evidence_ids` 中严格绑定输入的真实证据编号，绝不编造不存在的编号。
 
-请严格返回以下纯 JSON 结构：
+请严格返回以下纯 JSON 结构（不要输出多余解释）：
 {
   "display_status": "CONSISTENT | INCONSISTENT | INSUFFICIENT_EVIDENCE",
   "display_label_zh": "图文一致 | 脱离语境失实 | 证据不足待核",
   "binary_label": 0 或 1,
   "confidence": 0.0~1.0之间的浮点数,
   "insufficient_evidence": true 或 false,
-  "verdict_summary": "一句话总结核心判定与关键证据",
+  "verdict_summary": "一句清晰精准的中文总结核心判定、冲突点及关键证据",
   "dimensions": [
-    {"dimension": "subject", "label": "主体一致性", "status": "MATCH|CONFLICT|UNCERTAIN", "explanation": "...", "cited_evidence_ids": ["E001"]},
-    {"dimension": "spatiotemporal", "label": "时空一致性", "status": "MATCH|CONFLICT|UNCERTAIN", "explanation": "...", "cited_evidence_ids": ["E001"]},
-    {"dimension": "event_logic", "label": "事件逻辑一致性", "status": "MATCH|CONFLICT|UNCERTAIN", "explanation": "...", "cited_evidence_ids": ["E001"]}
+    {"dimension": "subject", "label": "主体一致性", "status": "MATCH|CONFLICT|UNCERTAIN", "explanation": "...", "cited_evidence_ids": []},
+    {"dimension": "spatiotemporal", "label": "时空一致性", "status": "MATCH|CONFLICT|UNCERTAIN", "explanation": "...", "cited_evidence_ids": []},
+    {"dimension": "event_logic", "label": "事件逻辑一致性", "status": "MATCH|CONFLICT|UNCERTAIN", "explanation": "...", "cited_evidence_ids": []}
   ],
   "reasoning_steps": [
     {"step_index": 1, "title": "...", "detail": "...", "cited_evidence_ids": []},
-    {"step_index": 2, "title": "...", "detail": "...", "cited_evidence_ids": ["E001"]}
+    {"step_index": 2, "title": "...", "detail": "...", "cited_evidence_ids": []}
   ],
-  "cited_evidence_ids": ["E001"],
+  "cited_evidence_ids": [],
   "conservative_mode_note": "若触发保守模式请说明，否则空字符串"
 }"""
 

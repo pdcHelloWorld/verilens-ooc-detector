@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import uuid
@@ -11,7 +12,8 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.agents.orchestrator import orchestrator
-from app.config import DATA_DIR, SAMPLE_IMAGE_DIR, UPLOAD_DIR
+from app.agents.single_model import run_single_model_direct
+from app.config import DATA_DIR, NEWSCLIPPINGS_IMAGE_DIR, SAMPLE_IMAGE_DIR, UPLOAD_DIR
 from app.database import SessionLocal, get_db
 from app.models import DetectionRecord
 from app.schemas import DetectionResponse
@@ -23,7 +25,7 @@ async def _resolve_image(
     image: UploadFile | None,
     sample_image_file: str | None,
 ) -> tuple[Path, str, str]:
-    """Save uploaded image or resolve curated sample image, returning (path, public_url, sha256)."""
+    """Save uploaded image or resolve curated sample / NewsCLIPpings image."""
     if image is not None and image.filename:
         raw = await image.read()
         if not raw:
@@ -40,10 +42,14 @@ async def _resolve_image(
     if sample_image_file:
         safe_name = Path(sample_image_file).name
         sample_p = SAMPLE_IMAGE_DIR / safe_name
-        if not sample_p.exists():
-            raise HTTPException(status_code=404, detail=f"样例图片不存在: {safe_name}")
-        digest = hashlib.sha256(sample_p.read_bytes()).hexdigest()
-        return sample_p, f"/static/samples/{safe_name}", digest
+        if sample_p.exists():
+            digest = hashlib.sha256(sample_p.read_bytes()).hexdigest()
+            return sample_p, f"/static/samples/{safe_name}", digest
+        nc_p = NEWSCLIPPINGS_IMAGE_DIR / safe_name
+        if nc_p.exists():
+            digest = hashlib.sha256(nc_p.read_bytes()).hexdigest()
+            return nc_p, f"/static/newsclippings/{safe_name}", digest
+        raise HTTPException(status_code=404, detail=f"样例图片不存在: {safe_name}")
 
     raise HTTPException(status_code=400, detail="请上传一张图片或选择内置演示样例")
 
@@ -75,15 +81,36 @@ def _persist_detection(db: Session, resp: DetectionResponse, image_hash: str) ->
 
 @router.get("/samples")
 def get_demo_samples() -> list[dict[str, Any]]:
+    result: list[dict[str, Any]] = []
     demo_path = DATA_DIR / "demo_samples.json"
-    if not demo_path.exists():
-        return []
-    items = json.loads(demo_path.read_text(encoding="utf-8"))
-    # Strip internal simulation profile before returning to frontend
-    return [
-        {k: v for k, v in item.items() if k != "local_visual_profile"}
-        for item in items
-    ]
+    if demo_path.exists():
+        items = json.loads(demo_path.read_text(encoding="utf-8"))
+        for item in items:
+            clean = {k: v for k, v in item.items() if k != "local_visual_profile"}
+            clean["category"] = "中文演示案例"
+            result.append(clean)
+
+    # Append 4 authentic NewsCLIPpings (Merged/Balanced) showcase cases with real press photos
+    nc_path = DATA_DIR / "newsclippings_eval_subset.json"
+    if nc_path.exists():
+        nc_items = json.loads(nc_path.read_text(encoding="utf-8"))
+        picked = [x for x in nc_items if x["label"] == 1][:2] + [x for x in nc_items if x["label"] == 0][:2]
+        for idx, nc in enumerate(picked, start=1):
+            is_ooc = nc["label"] == 1
+            result.append(
+                {
+                    "id": nc["sample_id"],
+                    "title": f"NewsCLIPpings 真图#{idx}（{nc['source'].upper()} · {'OOC 失实' if is_ooc else '图文一致'}）",
+                    "tag": "NewsCLIPpings OOC" if is_ooc else "NewsCLIPpings 一致",
+                    "tag_type": "inconsistent" if is_ooc else "consistent",
+                    "image_url": nc["image_url"],
+                    "image_file": nc["image_file"],
+                    "caption": nc["caption"],
+                    "ground_truth": "INCONSISTENT" if is_ooc else "CONSISTENT",
+                    "category": "NewsCLIPpings 真实数据集",
+                }
+            )
+    return result
 
 
 @router.post("/detect", response_model=DetectionResponse)
@@ -108,6 +135,40 @@ async def detect_sync(
     )
     _persist_detection(db, resp, img_hash)
     return resp
+
+
+@router.post("/detect/compare")
+async def detect_compare_side_by_side(
+    caption: str = Form(...),
+    image: UploadFile | None = File(None),
+    sample_image_file: str | None = Form(None),
+    enable_feedback: bool = Form(True),
+    similarity_threshold: float | None = Form(None),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """
+    V2.0 Defense Showcase Endpoint: runs Single-Model Direct Baseline AND 4-Agent Multi-Agent System
+    side-by-side on the exact same image + caption!
+    """
+    if not caption.strip():
+        raise HTTPException(status_code=400, detail="请输入待检图文配文内容")
+    img_path, img_url, img_hash = await _resolve_image(image, sample_image_file)
+
+    single_task = run_single_model_direct(image_path=img_path, caption=caption.strip())
+    multi_task = orchestrator.run(
+        image_path=img_path,
+        image_url=img_url,
+        caption=caption.strip(),
+        use_rag=True,
+        enable_feedback=enable_feedback,
+        similarity_threshold=similarity_threshold,
+    )
+    single_res, multi_res = await asyncio.gather(single_task, multi_task)
+    _persist_detection(db, multi_res, img_hash)
+    return {
+        "single_model": single_res,
+        "multi_agent": multi_res.model_dump(),
+    }
 
 
 @router.post("/detect/stream")

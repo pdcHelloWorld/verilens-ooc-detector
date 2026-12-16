@@ -18,45 +18,59 @@ logger = logging.getLogger(__name__)
 
 class KnowledgeBaseService:
     """
-    Manages the anti-leakage VisualNews-style knowledge base in MySQL/SQLite
-    and maintains an in-memory FAISS cosine index for Top-K RAG retrieval.
+    Manages the anti-leakage VisualNews + Chinese News knowledge base in MySQL/SQLite
+    and maintains an in-memory V2.0 Hybrid Semantic+Lexical FAISS cosine index for Top-K RAG retrieval.
     """
 
     def __init__(self) -> None:
-        self.faiss_index = HybridFaissIndex()
+        self.faiss_index = HybridFaissIndex(dense_dim=128)
         self.articles_by_id: dict[str, dict[str, Any]] = {}
         self._initialized = False
 
+    def _load_seed_files(self) -> list[dict[str, Any]]:
+        items: list[dict[str, Any]] = []
+        for fname in ("knowledge_base.json", "visualnews_kb_train.json"):
+            p = DATA_DIR / fname
+            if p.exists():
+                loaded = json.loads(p.read_text(encoding="utf-8"))
+                items.extend(loaded)
+        return items
+
     def initialize(self) -> None:
+        if self._initialized and self.faiss_index.index is not None:
+            return
         db = SessionLocal()
         try:
-            count = db.query(KnowledgeArticle).count()
-            if count == 0:
-                seed_path = DATA_DIR / "knowledge_base.json"
-                if seed_path.exists():
-                    raw_items = json.loads(seed_path.read_text(encoding="utf-8"))
-                    for item in raw_items:
-                        if item.get("data_split", "train") != "train":
-                            logger.warning("Skipping non-train item %s for anti-leakage", item.get("id"))
-                            continue
-                        db.add(
-                            KnowledgeArticle(
-                                id=item["id"],
-                                source_dataset=item.get("source_dataset", "VisualNews_Train"),
-                                source_image_id=item.get("source_image_id", ""),
-                                data_split=item.get("data_split", "train"),
-                                title=item["title"],
-                                content=item["content"],
-                                publish_date=item.get("publish_date", ""),
-                                location=item.get("location", ""),
-                                entities=item.get("entities", []),
-                                scene_tags=item.get("scene_tags", []),
-                                source_outlet=item.get("source_outlet", ""),
-                                source_url=item.get("source_url", ""),
-                            )
-                        )
-                    db.commit()
-                    logger.info("Seeded %d anti-leakage knowledge articles into DB.", len(raw_items))
+            seed_items = self._load_seed_files()
+            existing_ids = {r[0] for r in db.query(KnowledgeArticle.id).all()}
+            new_rows: list[KnowledgeArticle] = []
+            for item in seed_items:
+                if item.get("data_split", "train") != "train":
+                    logger.warning("Skipping non-train item %s for anti-leakage", item.get("id"))
+                    continue
+                if item["id"] in existing_ids:
+                    continue
+                existing_ids.add(item["id"])
+                new_rows.append(
+                    KnowledgeArticle(
+                        id=item["id"],
+                        source_dataset=item.get("source_dataset", "VisualNews_Train"),
+                        source_image_id=item.get("source_image_id", ""),
+                        data_split=item.get("data_split", "train"),
+                        title=item["title"][:500],
+                        content=item["content"],
+                        publish_date=item.get("publish_date", "")[:32],
+                        location=item.get("location", "")[:128],
+                        entities=item.get("entities", []),
+                        scene_tags=item.get("scene_tags", []),
+                        source_outlet=item.get("source_outlet", "")[:128],
+                        source_url=item.get("source_url", "")[:500],
+                    )
+                )
+            if new_rows:
+                db.bulk_save_objects(new_rows)
+                db.commit()
+                logger.info("Seeded %d new anti-leakage knowledge articles into DB.", len(new_rows))
             self.rebuild_index(db)
             self._initialized = True
         finally:
@@ -109,13 +123,17 @@ class KnowledgeBaseService:
                 doc_ids.append(d["id"])
                 texts.append(self._build_index_text(d))
             indexed = self.faiss_index.fit_documents(doc_ids, texts)
-            logger.info("FAISS cosine index built with %d documents (dim=%d).", indexed, self.faiss_index.dim)
+            logger.info(
+                "Hybrid FAISS cosine index built with %d documents (dense_dim=%d).",
+                indexed,
+                self.faiss_index.dim,
+            )
             return indexed
         finally:
             if own_session:
                 session.close()
 
-    def list_articles(self, db: Session, keyword: str = "") -> list[dict[str, Any]]:
+    def list_articles(self, db: Session, keyword: str = "", limit: int = 80) -> list[dict[str, Any]]:
         query = db.query(KnowledgeArticle).order_by(KnowledgeArticle.id.asc())
         rows = query.all()
         items = [self._article_to_dict(r) for r in rows]
@@ -128,8 +146,9 @@ class KnowledgeBaseService:
                 or kw in x["content"].lower()
                 or kw in x["location"].lower()
                 or kw in x["id"].lower()
+                or kw in x["source_dataset"].lower()
             ]
-        return items
+        return items[:limit]
 
     def add_article(self, db: Session, payload: KnowledgeArticleCreate) -> dict[str, Any]:
         if payload.data_split != "train":
@@ -174,10 +193,6 @@ class KnowledgeBaseService:
         threshold: float | None = None,
         round_num: int = 1,
     ) -> tuple[list[RetrievedEvidence], list[RetrievedEvidence]]:
-        """
-        Execute single-path dense/sparse text vector search across multiple queries,
-        deduplicating by evidence_id (keeping max cosine similarity), returning (top_k_candidates, valid_evidences).
-        """
         if not self._initialized:
             self.initialize()
 
@@ -222,11 +237,16 @@ class KnowledgeBaseService:
         return candidates, valid
 
     def audit_anti_leakage(self) -> dict[str, Any]:
-        """Verify strictly zero ID overlap between local RAG KB and eval_dataset.json."""
+        """Verify strictly zero ID overlap between local RAG KB and all eval/val datasets."""
         if not self._initialized:
             self.initialize()
-        eval_path = DATA_DIR / "eval_dataset.json"
-        eval_items = json.loads(eval_path.read_text(encoding="utf-8")) if eval_path.exists() else []
+
+        eval_items: list[dict] = []
+        for fname in ("newsclippings_eval_subset.json", "newsclippings_val_subset.json", "eval_dataset.json"):
+            p = DATA_DIR / fname
+            if p.exists():
+                eval_items.extend(json.loads(p.read_text(encoding="utf-8")))
+
         kb_article_ids = set(self.articles_by_id.keys())
         kb_image_ids = {
             a.get("source_image_id", "")
@@ -239,9 +259,13 @@ class KnowledgeBaseService:
         article_overlap = sorted(kb_article_ids & eval_article_ids)
         image_overlap = sorted(kb_image_ids & eval_image_ids)
         non_train = [a["id"] for a in self.articles_by_id.values() if a.get("data_split") != "train"]
+        real_vn_count = sum(
+            1 for a in self.articles_by_id.values() if a.get("source_dataset") == "VisualNews_Train_Real"
+        )
 
         return {
             "kb_total_articles": len(self.articles_by_id),
+            "kb_visualnews_real_articles": real_vn_count,
             "faiss_vector_dim": self.faiss_index.dim,
             "eval_total_samples": len(eval_items),
             "article_id_overlap_count": len(article_overlap),

@@ -15,14 +15,23 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BASE_DIR / "data"
 UPLOAD_DIR = DATA_DIR / "uploads"
 SAMPLE_IMAGE_DIR = DATA_DIR / "sample_images"
+NEWSCLIPPINGS_IMAGE_DIR = DATA_DIR / "newsclippings_images"
 
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 SAMPLE_IMAGE_DIR.mkdir(parents=True, exist_ok=True)
+NEWSCLIPPINGS_IMAGE_DIR.mkdir(parents=True, exist_ok=True)
 
 load_dotenv(BASE_DIR / ".env")
 
-# Built-in OpenAI-compatible provider presets for 1-click fill in the UI
+# Built-in OpenAI-compatible provider presets for 1-click fill in the UI (never stores user keys)
 OPENAI_PROVIDER_PRESETS = [
+    {
+        "id": "micuapi",
+        "name": "MicuAPI 中转节点 (deepseek-flash)",
+        "api_base": "https://www.micuapi.ai/v1",
+        "vision_model": "deepseek-flash",
+        "text_model": "deepseek-flash",
+    },
     {
         "id": "dashscope",
         "name": "阿里云百炼 / 通义千问 (DashScope)",
@@ -52,13 +61,6 @@ OPENAI_PROVIDER_PRESETS = [
         "text_model": "google/gemini-2.5-flash",
     },
     {
-        "id": "deepseek_hybrid",
-        "name": "DeepSeek / 自定义兼容中转站",
-        "api_base": "https://api.deepseek.com/v1",
-        "vision_model": "gpt-4o",
-        "text_model": "deepseek-chat",
-    },
-    {
         "id": "ollama",
         "name": "本地 Ollama / vLLM (OpenAI 兼容)",
         "api_base": "http://127.0.0.1:11434/v1",
@@ -70,12 +72,12 @@ OPENAI_PROVIDER_PRESETS = [
 
 class RuntimeConfig(BaseModel):
     llm_mode: Literal["local_engine", "live_mllm"] = "local_engine"
-    mllm_api_base: str = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    mllm_api_base: str = "https://www.micuapi.ai/v1"
     mllm_api_key: str = ""
-    mllm_vision_model: str = "qwen-vl-max"
-    mllm_text_model: str = "qwen-plus"
+    mllm_vision_model: str = "deepseek-flash"
+    mllm_text_model: str = "deepseek-flash"
     rag_top_k: int = 5
-    rag_similarity_threshold: float = 0.22
+    rag_similarity_threshold: float = 0.28
     agent_max_json_retries: int = 2
     max_retrieval_rounds: int = 2
 
@@ -92,14 +94,12 @@ class AppSettings:
         )
         self.runtime = RuntimeConfig(
             llm_mode=os.getenv("LLM_MODE", "local_engine"),  # type: ignore[arg-type]
-            mllm_api_base=os.getenv(
-                "MLLM_API_BASE", "https://dashscope.aliyuncs.com/compatible-mode/v1"
-            ),
+            mllm_api_base=os.getenv("MLLM_API_BASE", "https://www.micuapi.ai/v1"),
             mllm_api_key=os.getenv("MLLM_API_KEY", ""),
-            mllm_vision_model=os.getenv("MLLM_VISION_MODEL", "qwen-vl-max"),
-            mllm_text_model=os.getenv("MLLM_TEXT_MODEL", "qwen-plus"),
+            mllm_vision_model=os.getenv("MLLM_VISION_MODEL", "deepseek-flash"),
+            mllm_text_model=os.getenv("MLLM_TEXT_MODEL", "deepseek-flash"),
             rag_top_k=int(os.getenv("RAG_TOP_K", "5")),
-            rag_similarity_threshold=float(os.getenv("RAG_SIMILARITY_THRESHOLD", "0.22")),
+            rag_similarity_threshold=float(os.getenv("RAG_SIMILARITY_THRESHOLD", "0.28")),
             agent_max_json_retries=int(os.getenv("AGENT_MAX_JSON_RETRIES", "2")),
             max_retrieval_rounds=int(os.getenv("MAX_RETRIEVAL_ROUNDS", "2")),
         )
@@ -135,7 +135,7 @@ class AppSettings:
             row.setting_value = payload
         else:
             db_session.add(SystemSetting(setting_key="runtime_config", setting_value=payload))
-        db_session.commit()
+        db.commit() if False else db_session.commit()
 
     def update_runtime(self, updates: dict) -> RuntimeConfig:
         merged = self.runtime.model_dump()

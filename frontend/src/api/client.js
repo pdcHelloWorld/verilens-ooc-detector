@@ -134,6 +134,28 @@ export const api = {
     return request('/benchmark/dataset')
   },
 
+  async detectCompare(formData) {
+    const resp = await fetch(`${API_BASE}/detect/compare`, {
+      method: 'POST',
+      body: formData,
+    })
+    if (!resp.ok) {
+      let msg = `同屏对比失败 (${resp.status})`
+      try {
+        const err = await resp.json()
+        msg = err.detail || msg
+      } catch {
+        // ignore
+      }
+      throw new Error(msg)
+    }
+    return resp.json()
+  },
+
+  getBenchmarkExportUrl(runId) {
+    return `${API_BASE}/benchmark/export/${encodeURIComponent(runId)}`
+  },
+
   getSettings() {
     return request('/settings')
   },

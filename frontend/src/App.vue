@@ -8,7 +8,7 @@
         </div>
         <div class="brand-text">
           <h1>VeriLens 图文失实检测系统</h1>
-          <span>基于多智能体协作与防泄漏 RAG 证据链 · V1.0</span>
+          <span>基于多智能体协作与防泄漏 RAG 证据链 · V2.0</span>
         </div>
       </div>
 

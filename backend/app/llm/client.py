@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import io
 import json
 import logging
 import re
@@ -8,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from openai import AsyncOpenAI
+from PIL import Image
 
 from app.config import settings
 
@@ -15,14 +17,20 @@ logger = logging.getLogger(__name__)
 
 
 def extract_json_object(raw_text: str) -> dict[str, Any]:
-    """Robustly parse a JSON object from LLM text output (supports markdown fenced code blocks)."""
+    """Robustly parse a JSON object from LLM output (handles fenced blocks and reasoning wrappers)."""
     text = (raw_text or "").strip()
     if not text:
         raise ValueError("Empty LLM response")
 
-    fenced = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, flags=re.DOTALL)
-    if fenced:
-        return json.loads(fenced.group(1))
+    # Prefer fenced ```json ... ``` blocks (take the last valid block if model thought before outputting)
+    fenced_matches = re.findall(r"```(?:json)?\s*(\{.*?\})\s*```", text, flags=re.DOTALL)
+    for block in reversed(fenced_matches):
+        try:
+            parsed = json.loads(block)
+            if isinstance(parsed, dict):
+                return parsed
+        except json.JSONDecodeError:
+            continue
 
     try:
         parsed = json.loads(text)
@@ -31,20 +39,32 @@ def extract_json_object(raw_text: str) -> dict[str, Any]:
     except json.JSONDecodeError:
         pass
 
+    # Fallback: locate outermost {...}
     start = text.find("{")
     end = text.rfind("}")
     if start != -1 and end != -1 and end > start:
         return json.loads(text[start : end + 1])
 
-    raise ValueError(f"Could not extract valid JSON object from response: {text[:200]}")
+    raise ValueError(f"Could not extract valid JSON object from response: {text[:240]}")
 
 
-def encode_image_to_data_url(image_path: str | Path) -> str:
+def encode_image_to_data_url(image_path: str | Path, max_side: int = 1024) -> str:
+    """Resize large images cleanly (max_side=1024) before base64 encoding for fast, reliable MLLM vision calls."""
     path = Path(image_path)
-    suffix = path.suffix.lower().lstrip(".")
-    mime = "image/jpeg" if suffix in ("jpg", "jpeg") else f"image/{suffix or 'png'}"
-    b64 = base64.b64encode(path.read_bytes()).decode("utf-8")
-    return f"data:{mime};base64,{b64}"
+    try:
+        with Image.open(path) as img:
+            rgb = img.convert("RGB")
+            if max(rgb.width, rgb.height) > max_side:
+                rgb.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+            buf = io.BytesIO()
+            rgb.save(buf, format="JPEG", quality=85)
+            b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
+            return f"data:image/jpeg;base64,{b64}"
+    except Exception:
+        suffix = path.suffix.lower().lstrip(".")
+        mime = "image/jpeg" if suffix in ("jpg", "jpeg") else f"image/{suffix or 'png'}"
+        b64 = base64.b64encode(path.read_bytes()).decode("utf-8")
+        return f"data:{mime};base64,{b64}"
 
 
 def normalize_openai_base_url(base_url: str) -> str:
@@ -52,24 +72,40 @@ def normalize_openai_base_url(base_url: str) -> str:
     url = (base_url or "").strip().rstrip("/")
     if not url:
         return "https://api.openai.com/v1"
-    # If user pasted full /chat/completions path, strip it cleanly
     for suffix in ("/chat/completions", "/completions", "/models"):
         if url.endswith(suffix):
             url = url[: -len(suffix)].rstrip("/")
     return url
 
 
+def _extract_message_text(msg: Any) -> str:
+    """
+    Extract text from OpenAI-compatible response message, supporting both standard models
+    and thinking/reasoning models (like deepseek-flash / deepseek-r1) that expose reasoning_content.
+    """
+    content = (getattr(msg, "content", None) or "").strip()
+    if content:
+        return content
+    # Reasoning models may occasionally place partial output in reasoning_content if max_tokens hit
+    reasoning = getattr(msg, "reasoning_content", None)
+    if not reasoning and hasattr(msg, "model_extra") and isinstance(msg.model_extra, dict):
+        reasoning = msg.model_extra.get("reasoning_content")
+    return (reasoning or "").strip()
+
+
 class MLLMClient:
     """
-    OpenAI-compatible MLLM client supporting custom Base URL & API Key (OpenAI, DashScope/Qwen-VL,
-    OpenRouter, SiliconFlow, DeepSeek, local Ollama/vLLM, or any OpenAI-compatible relay).
-    Implements strict JSON schema prompting with automatic retry (up to AGENT_MAX_JSON_RETRIES=2).
+    OpenAI-compatible MLLM client supporting custom Base URL & API Key (MicuAPI deepseek-flash,
+    OpenAI, DashScope/Qwen-VL, OpenRouter, SiliconFlow, local Ollama/vLLM, etc.).
+    Fully compatible with reasoning/thinking models and strict JSON retry (up to AGENT_MAX_JSON_RETRIES=2).
     """
 
     def is_live_ready(self) -> bool:
         cfg = settings.runtime
         return cfg.llm_mode == "live_mllm" and bool(cfg.mllm_api_base.strip()) and (
-            bool(cfg.mllm_api_key.strip()) or "127.0.0.1" in cfg.mllm_api_base or "localhost" in cfg.mllm_api_base
+            bool(cfg.mllm_api_key.strip())
+            or "127.0.0.1" in cfg.mllm_api_base
+            or "localhost" in cfg.mllm_api_base
         )
 
     def _build_client(
@@ -83,7 +119,7 @@ class MLLMClient:
         return AsyncOpenAI(
             api_key=resolved_key,
             base_url=resolved_base,
-            timeout=60.0,
+            timeout=90.0,
         )
 
     async def chat_json(
@@ -93,7 +129,12 @@ class MLLMClient:
         image_path: str | Path | None = None,
         use_vision: bool = False,
         temperature: float = 0.1,
+        max_tokens: int = 3072,
     ) -> tuple[dict[str, Any], int]:
+        """
+        Call MLLM and enforce JSON object output with generous token budget for thinking models.
+        Returns (parsed_json_dict, retry_count).
+        """
         cfg = settings.runtime
         client = self._build_client()
         model = cfg.mllm_vision_model if use_vision else cfg.mllm_text_model
@@ -120,8 +161,10 @@ class MLLMClient:
                     model=model,
                     messages=messages,
                     temperature=temperature,
+                    max_tokens=max_tokens,
                 )
-                raw = resp.choices[0].message.content or ""
+                msg = resp.choices[0].message
+                raw = _extract_message_text(msg)
                 parsed = extract_json_object(raw)
                 return parsed, attempt
             except Exception as exc:
@@ -133,7 +176,7 @@ class MLLMClient:
                             "role": "user",
                             "content": (
                                 f"上一次输出未能解析为合法 JSON 对象（错误：{exc}）。"
-                                "请严格只输出纯 JSON 对象，不要包含任何解释性前后缀或非法换行。"
+                                "请直接且仅输出一个完整的纯 JSON 对象，不要包含额外解释。"
                             ),
                         }
                     )
@@ -161,10 +204,10 @@ class MLLMClient:
             resp = await client.chat.completions.create(
                 model=resolved_model,
                 messages=[{"role": "user", "content": '请仅回复 JSON: {"status":"ok"}'}],
-                max_tokens=40,
+                max_tokens=1024,
                 temperature=0,
             )
-            txt = (resp.choices[0].message.content or "").strip()
+            txt = _extract_message_text(resp.choices[0].message)
             return {
                 "ok": True,
                 "message": f"连接成功！节点 {resolved_base} 模型 {resolved_model} 正常响应：{txt[:80]}",
@@ -182,7 +225,6 @@ class MLLMClient:
         api_base: str | None = None,
         api_key: str | None = None,
     ) -> dict[str, Any]:
-        """Query OpenAI-compatible GET /models endpoint so users can select models directly in UI."""
         cfg = settings.runtime
         resolved_base = normalize_openai_base_url(api_base or cfg.mllm_api_base)
         resolved_key = (api_key if api_key is not None else cfg.mllm_api_key).strip()

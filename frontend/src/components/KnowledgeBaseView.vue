@@ -120,7 +120,7 @@
         <div class="panel-header">
           <h3 class="panel-title">
             <BookOpen :size="15" />
-            <span>本地知识库条目（{{ articles.length }}）</span>
+            <span>本地知识库条目（展示 {{ articles.length }} / 共 {{ stats?.kb_total_articles || articles.length }} 条）</span>
           </h3>
           <input
             v-model="filterKw"

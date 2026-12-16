@@ -1,0 +1,206 @@
+{
+  "id": "2c3779b2-6e90-4335-836f-54e521fd8dfe",
+  "run_name": "NewsCLIPpings 真实实测（deepseek-flash · 20条均衡子集）",
+  "dataset_name": "NewsCLIPpings_Merged_Balanced_Real (20 Samples · Anti-Leakage 1:1)",
+  "model_name": "deepseek-flash",
+  "evaluation_mode": "live_mllm",
+  "sample_count": 20,
+  "positive_count": 10,
+  "negative_count": 10,
+  "similarity_threshold": 0.22,
+  "anti_leakage_audit": {
+    "kb_total_articles": 1230,
+    "kb_visualnews_real_articles": 1200,
+    "faiss_vector_dim": 384,
+    "eval_total_samples": 100,
+    "article_id_overlap_count": 0,
+    "image_id_overlap_count": 0,
+    "non_train_entries_count": 0,
+    "anti_leakage_passed": true,
+    "similarity_threshold": 0.22,
+    "top_k": 5
+  },
+  "schemes": [
+    {
+      "key": "multi_agent_full",
+      "name": "本文多智能体方案（deepseek-flash）",
+      "tag": "4-Agent + RAG + 单轮补检",
+      "accuracy": 80.0,
+      "precision": 100.0,
+      "recall": 60.0,
+      "macro_f1": 79.17,
+      "tp": 6,
+      "tn": 10,
+      "fp": 0,
+      "fn": 4,
+      "hit_at_5": 100.0,
+      "insufficient_ratio": 75.0,
+      "feedback_trigger_rate": 0.0,
+      "explainable": true
+    },
+    {
+      "key": "ablation_no_feedback",
+      "name": "消融组3：去单轮补检反馈",
+      "tag": "w/o Feedback Loop",
+      "accuracy": 80.0,
+      "precision": 100.0,
+      "recall": 60.0,
+      "macro_f1": 79.17,
+      "tp": 6,
+      "tn": 10,
+      "fp": 0,
+      "fn": 4,
+      "hit_at_5": 100.0,
+      "insufficient_ratio": 75.0,
+      "feedback_trigger_rate": 0.0,
+      "explainable": true
+    },
+    {
+      "key": "ablation_no_decomp",
+      "name": "消融组2：去分步拆解",
+      "tag": "w/o Decomposition",
+      "accuracy": 75.0,
+      "precision": 100.0,
+      "recall": 50.0,
+      "macro_f1": 73.33,
+      "tp": 5,
+      "tn": 10,
+      "fp": 0,
+      "fn": 5,
+      "hit_at_5": 100.0,
+      "insufficient_ratio": 0.0,
+      "feedback_trigger_rate": 0.0,
+      "explainable": false
+    },
+    {
+      "key": "ablation_no_rag",
+      "name": "消融组1：去外部 RAG",
+      "tag": "w/o RAG",
+      "accuracy": 75.0,
+      "precision": 100.0,
+      "recall": 50.0,
+      "macro_f1": 73.33,
+      "tp": 5,
+      "tn": 10,
+      "fp": 0,
+      "fn": 5,
+      "hit_at_5": 0.0,
+      "insufficient_ratio": 100.0,
+      "feedback_trigger_rate": 0.0,
+      "explainable": false
+    },
+    {
+      "key": "single_model_baseline",
+      "name": "核心基线：同基座单模型直判（deepseek-flash）",
+      "tag": "Single-Model Direct",
+      "accuracy": 70.0,
+      "precision": 100.0,
+      "recall": 40.0,
+      "macro_f1": 67.03,
+      "tp": 4,
+      "tn": 10,
+      "fp": 0,
+      "fn": 6,
+      "hit_at_5": 0.0,
+      "insufficient_ratio": 100.0,
+      "feedback_trigger_rate": 0.0,
+      "explainable": false
+    }
+  ],
+  "case_studies": [
+    {
+      "sample_id": "NC_TEST_004",
+      "ooc_type": "NewsCLIPpings (guardian · out_of_context)",
+      "image_url": "/static/newsclippings/nc_test_004_107243.jpg",
+      "caption": "The US president Barack Obama and Israeli prime minister Binyamin Netanyahu at the White House in September 2010",
+      "ground_truth": "脱离语境失实 (OOC)",
+      "single_model": {
+        "prediction": "图文一致",
+        "correct": false,
+        "explanation": "图片显示奥巴马在白宫活动现场与人握手，身旁可见内塔尼亚胡及希拉里等官员，场景与2010年9月白宫中东和平会谈相符。配文仅说明奥巴马与内塔尼亚胡在白宫，未与实际画面矛盾，图文一致。"
+      },
+      "ablation_no_feedback": {
+        "prediction": "脱离语境失实",
+        "correct": true,
+        "cited_evidences": [
+          "VN_TR_914535"
+        ],
+        "explanation": "配文称画面为奥巴马与内塔尼亚胡2010年9月在白宫，但画面中与奥巴马握手的是白发男性（更符合穆巴拉克等人物），且检索证据VN_TR_914535显示2010年9月白宫东厅那场多方中东和谈场合的主角是奥巴马、穆巴拉克、阿巴斯、阿卜杜拉二世等，内塔尼亚胡并非握手主体，属人物张冠李戴。"
+      },
+      "multi_agent_full": {
+        "prediction": "脱离语境失实",
+        "correct": true,
+        "re_retrieval_triggered": false,
+        "cited_evidences": [
+          "VN_TR_914535"
+        ],
+        "explanation": "配文称画面为奥巴马与内塔尼亚胡2010年9月在白宫，但画面中与奥巴马握手的是白发男性（更符合穆巴拉克等人物），且检索证据VN_TR_914535显示2010年9月白宫东厅那场多方中东和谈场合的主角是奥巴马、穆巴拉克、阿巴斯、阿卜杜拉二世等，内塔尼亚胡并非握手主体，属人物张冠李戴。"
+      }
+    },
+    {
+      "sample_id": "NC_TEST_016",
+      "ooc_type": "NewsCLIPpings (washington_post · out_of_context)",
+      "image_url": "/static/newsclippings/nc_test_016_58779.jpg",
+      "caption": "DC Public Schools Chancellor Kaya Henderson speaks before the DC Council and the public about her reasons for proposing to close 20 schools at the Wilson Building on Nov 15",
+      "ground_truth": "脱离语境失实 (OOC)",
+      "single_model": {
+        "prediction": "图文一致",
+        "correct": false,
+        "explanation": "图中灰白短发、戴眼镜的女性与DC公立学校校长Kaya Henderson形象相符，场景也符合在Wilson Building出席市议会听证会。配文所述事件与画面人物、场合一致，未见明显脱离语境失实。"
+      },
+      "ablation_no_feedback": {
+        "prediction": "脱离语境失实",
+        "correct": true,
+        "cited_evidences": [
+          "VN_TR_45168"
+        ],
+        "explanation": "配文声称画面人物为DC公立学校总校长Kaya Henderson在Wilson Building就关闭20所学校向市议会陈词，但画面实为一名灰白短发、戴细框眼镜的年长女性特写，与Kaya Henderson（案发时期为四十岁上下、深色短发的非裔女性）外貌特征明显不符；唯一召回的外部证据指向另一场无关听证会，无法佐证配文，故判为脱离语境失实。"
+      },
+      "multi_agent_full": {
+        "prediction": "脱离语境失实",
+        "correct": true,
+        "re_retrieval_triggered": false,
+        "cited_evidences": [
+          "VN_TR_45168"
+        ],
+        "explanation": "配文声称画面人物为DC公立学校总校长Kaya Henderson在Wilson Building就关闭20所学校向市议会陈词，但画面实为一名灰白短发、戴细框眼镜的年长女性特写，与Kaya Henderson（案发时期为四十岁上下、深色短发的非裔女性）外貌特征明显不符；唯一召回的外部证据指向另一场无关听证会，无法佐证配文，故判为脱离语境失实。"
+      }
+    },
+    {
+      "sample_id": "NC_TEST_020",
+      "ooc_type": "NewsCLIPpings (usa_today · out_of_context)",
+      "image_url": "/static/newsclippings/nc_test_020_135874.jpg",
+      "caption": "Vanya Shivashankar and Gokul Venkatachalam have been declared cochampions of the 88th Scripps National Spelling Bee",
+      "ground_truth": "脱离语境失实 (OOC)",
+      "single_model": {
+        "prediction": "图文一致",
+        "correct": false,
+        "explanation": "配文称两人为第88届Scripps全国拼字比赛共同冠军；图片显示两名参赛者在舞台上庆祝，左侧一人举奖杯，场景与拼字比赛颁奖相符，图文一致。"
+      },
+      "ablation_no_feedback": {
+        "prediction": "脱离语境失实",
+        "correct": true,
+        "cited_evidences": [
+          "VN_TR_377763",
+          "VN_TR_382049",
+          "VN_TR_356005",
+          "VN_TR_376211"
+        ],
+        "explanation": "配文声称的2015年第88届拼字比赛并列冠军为女生Vanya Shivashankar与男生Gokul Venkatachalam，但画面实为两名年轻男性同台竞技庆祝，且检索档案指向2016年（Jairam Hathwar/Nihar Janga）与2014年（Ansun Sujoe/Sriram Hathwar）等其他届次的并列冠军合影，人物身份与届次均不符，属张冠李戴式脱离语境失实。"
+      },
+      "multi_agent_full": {
+        "prediction": "脱离语境失实",
+        "correct": true,
+        "re_retrieval_triggered": false,
+        "cited_evidences": [
+          "VN_TR_377763",
+          "VN_TR_382049",
+          "VN_TR_356005",
+          "VN_TR_376211"
+        ],
+        "explanation": "配文声称的2015年第88届拼字比赛并列冠军为女生Vanya Shivashankar与男生Gokul Venkatachalam，但画面实为两名年轻男性同台竞技庆祝，且检索档案指向2016年（Jairam Hathwar/Nihar Janga）与2014年（Ansun Sujoe/Sriram Hathwar）等其他届次的并列冠军合影，人物身份与届次均不符，属张冠李戴式脱离语境失实。"
+      }
+    }
+  ],
+  "created_at": "2026-12-16T02:21:11.544446"
+}

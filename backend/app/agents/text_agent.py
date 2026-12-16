@@ -21,6 +21,8 @@ TEXT_SYSTEM_PROMPT = """你是一名精准的“文本抽取 Agent”，负责�
   "retrieval_queries": ["2026年8月 上海 陆家嘴地铁站 台风 内涝", "上海 地铁站 橡皮艇 暴雨救援"]
 }
 
+重要语言规则：
+- 若输入配文为英文新闻（如 NewsCLIPpings / VisualNews），`retrieval_queries` 必须保留原始英文专有名词（人名、地名、机构、赛事与事件词），切勿翻译为中文，以便精准命中英文新闻知识库；`subject_entities`、`claimed_location` 也可保留英文原文。
 请对用户输入配文严格返回同样结构的纯 JSON 对象（生成 2~3 条简明检索 Query，不要输出多余文字）。"""
 
 

@@ -11,7 +11,7 @@ services:
       - key: LLM_MODE
         value: local_engine
       - key: RAG_SIMILARITY_THRESHOLD
-        value: "0.22"
+        value: "0.28"
       - key: RAG_TOP_K
         value: "5"
       # 如需外接免费云 MySQL（如 TiDB Cloud Serverless），在 Render 控制台填入 DATABASE_URL 即可；

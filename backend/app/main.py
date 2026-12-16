@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.api import benchmark, detect, knowledge, settings as settings_api
-from app.config import SAMPLE_IMAGE_DIR, UPLOAD_DIR, settings
+from app.config import NEWSCLIPPINGS_IMAGE_DIR, SAMPLE_IMAGE_DIR, UPLOAD_DIR, settings
 from app.database import SessionLocal, active_db_backend, init_db
 from app.rag.knowledge_base import kb_service
 
@@ -39,8 +39,8 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="基于多智能体的图文失实信息检测系统 API",
-    description="A Multi-Agent System for Detecting Image-Text Inconsistency in Misinformation (GDUT Graduation Project V1.0)",
-    version="1.0.0",
+    description="A Multi-Agent System for Detecting Image-Text Inconsistency in Misinformation (GDUT Graduation Project V2.0)",
+    version="2.0.0",
     lifespan=lifespan,
 )
 
@@ -54,6 +54,11 @@ app.add_middleware(
 
 app.mount("/static/samples", StaticFiles(directory=str(SAMPLE_IMAGE_DIR)), name="sample_images")
 app.mount("/static/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploaded_images")
+app.mount(
+    "/static/newsclippings",
+    StaticFiles(directory=str(NEWSCLIPPINGS_IMAGE_DIR)),
+    name="newsclippings_images",
+)
 
 app.include_router(detect.router)
 app.include_router(knowledge.router)
