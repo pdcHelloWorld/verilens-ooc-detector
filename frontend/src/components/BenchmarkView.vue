@@ -4,9 +4,9 @@
     <div class="panel">
       <div class="bm-toolbar">
         <div>
-          <h2 class="bm-title">NewsCLIPpings 对比评测与三组消融实验（V2.0 真实实测）</h2>
+          <h2 class="bm-title">NewsCLIPpings 对比评测与三组消融实验（V3.0 · 3K防泄漏知识库实测）</h2>
           <p class="bm-sub">
-            支持切换真实 MLLM（deepseek-flash）在官方 NewsCLIPpings 真图子集上的实测报告与本地对照组，支持一键导出论文三线表
+            全量基于官方 NewsCLIPpings 真图与 VisualNews 防同源泄漏训练集知识库，支持一键导出论文三线表
           </p>
         </div>
         <div class="bm-controls">

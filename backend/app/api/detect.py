@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.agents.orchestrator import orchestrator
 from app.agents.single_model import run_single_model_direct
-from app.config import DATA_DIR, NEWSCLIPPINGS_IMAGE_DIR, SAMPLE_IMAGE_DIR, UPLOAD_DIR
+from app.config import DATA_DIR, NEWSCLIPPINGS_IMAGE_DIR, UPLOAD_DIR
 from app.database import SessionLocal, get_db
 from app.models import DetectionRecord
 from app.schemas import DetectionResponse
@@ -25,7 +25,7 @@ async def _resolve_image(
     image: UploadFile | None,
     sample_image_file: str | None,
 ) -> tuple[Path, str, str]:
-    """Save uploaded image or resolve curated sample / NewsCLIPpings image."""
+    """Save uploaded image or resolve real NewsCLIPpings image."""
     if image is not None and image.filename:
         raw = await image.read()
         if not raw:
@@ -41,17 +41,13 @@ async def _resolve_image(
 
     if sample_image_file:
         safe_name = Path(sample_image_file).name
-        sample_p = SAMPLE_IMAGE_DIR / safe_name
-        if sample_p.exists():
-            digest = hashlib.sha256(sample_p.read_bytes()).hexdigest()
-            return sample_p, f"/static/samples/{safe_name}", digest
         nc_p = NEWSCLIPPINGS_IMAGE_DIR / safe_name
         if nc_p.exists():
             digest = hashlib.sha256(nc_p.read_bytes()).hexdigest()
             return nc_p, f"/static/newsclippings/{safe_name}", digest
         raise HTTPException(status_code=404, detail=f"样例图片不存在: {safe_name}")
 
-    raise HTTPException(status_code=400, detail="请上传一张图片或选择内置演示样例")
+    raise HTTPException(status_code=400, detail="请上传一张图片或选择内置 NewsCLIPpings 样例")
 
 
 def _persist_detection(db: Session, resp: DetectionResponse, image_hash: str) -> None:
@@ -81,35 +77,56 @@ def _persist_detection(db: Session, resp: DetectionResponse, image_hash: str) ->
 
 @router.get("/samples")
 def get_demo_samples() -> list[dict[str, Any]]:
-    result: list[dict[str, Any]] = []
-    demo_path = DATA_DIR / "demo_samples.json"
-    if demo_path.exists():
-        items = json.loads(demo_path.read_text(encoding="utf-8"))
-        for item in items:
-            clean = {k: v for k, v in item.items() if k != "local_visual_profile"}
-            clean["category"] = "中文演示案例"
-            result.append(clean)
-
-    # Append 4 authentic NewsCLIPpings (Merged/Balanced) showcase cases with real press photos
+    """
+    Return 8 authentic official NewsCLIPpings (Merged/Balanced) showcase cases (4 OOC + 4 Pristine)
+    spanning Guardian, Washington Post, USA Today, and BBC press photos.
+    """
     nc_path = DATA_DIR / "newsclippings_eval_subset.json"
-    if nc_path.exists():
-        nc_items = json.loads(nc_path.read_text(encoding="utf-8"))
-        picked = [x for x in nc_items if x["label"] == 1][:2] + [x for x in nc_items if x["label"] == 0][:2]
-        for idx, nc in enumerate(picked, start=1):
-            is_ooc = nc["label"] == 1
-            result.append(
-                {
-                    "id": nc["sample_id"],
-                    "title": f"NewsCLIPpings 真图#{idx}（{nc['source'].upper()} · {'OOC 失实' if is_ooc else '图文一致'}）",
-                    "tag": "NewsCLIPpings OOC" if is_ooc else "NewsCLIPpings 一致",
-                    "tag_type": "inconsistent" if is_ooc else "consistent",
-                    "image_url": nc["image_url"],
-                    "image_file": nc["image_file"],
-                    "caption": nc["caption"],
-                    "ground_truth": "INCONSISTENT" if is_ooc else "CONSISTENT",
-                    "category": "NewsCLIPpings 真实数据集",
-                }
-            )
+    if not nc_path.exists():
+        return []
+    nc_items = json.loads(nc_path.read_text(encoding="utf-8"))
+    by_id = {x["sample_id"]: x for x in nc_items}
+
+    # Showcase diverse high-signal cases including Obama/Netanyahu, Kaya Henderson, Spelling Bee, Elissa Silverman, George W. Bush
+    preferred_ids = [
+        "NC_TEST_004",  # OOC: Obama & Netanyahu (Guardian)
+        "NC_TEST_016",  # OOC: Kaya Henderson DC Schools (Washington Post)
+        "NC_TEST_020",  # OOC: 88th Scripps Spelling Bee (USA Today)
+        "NC_TEST_002",  # OOC: Ben Carson autograph (Guardian)
+        "NC_TEST_001",  # Pristine: Elissa Silverman & WUSA 9 Bruce Johnson (Washington Post)
+        "NC_TEST_003",  # Pristine: George W. Bush watching baseball (Washington Post)
+        "NC_TEST_005",  # Pristine: Anton Yelchin & Felicity Jones (Washington Post)
+        "NC_TEST_007",  # Pristine: Real VisualNews press case
+    ]
+    picked = [by_id[sid] for sid in preferred_ids if sid in by_id]
+    if len(picked) < 8:
+        used = {x["sample_id"] for x in picked}
+        for x in nc_items:
+            if x["sample_id"] not in used:
+                picked.append(x)
+                used.add(x["sample_id"])
+            if len(picked) >= 8:
+                break
+
+    result: list[dict[str, Any]] = []
+    for nc in picked:
+        is_ooc = nc["label"] == 1
+        short_cap = nc["caption"][:44] + ("..." if len(nc["caption"]) > 44 else "")
+        result.append(
+            {
+                "id": nc["sample_id"],
+                "title": f"{nc['sample_id']} · {nc['source'].upper()} · {short_cap}",
+                "source": nc["source"].upper(),
+                "topic": nc.get("topic", "news"),
+                "tag": "OOC 失实" if is_ooc else "图文一致",
+                "tag_type": "inconsistent" if is_ooc else "consistent",
+                "image_url": nc["image_url"],
+                "image_file": nc["image_file"],
+                "caption": nc["caption"],
+                "ground_truth": "INCONSISTENT" if is_ooc else "CONSISTENT",
+                "category": "ooc" if is_ooc else "pristine",
+            }
+        )
     return result
 
 
@@ -146,10 +163,6 @@ async def detect_compare_side_by_side(
     similarity_threshold: float | None = Form(None),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    """
-    V2.0 Defense Showcase Endpoint: runs Single-Model Direct Baseline AND 4-Agent Multi-Agent System
-    side-by-side on the exact same image + caption!
-    """
     if not caption.strip():
         raise HTTPException(status_code=400, detail="请输入待检图文配文内容")
     img_path, img_url, img_hash = await _resolve_image(image, sample_image_file)
@@ -192,7 +205,7 @@ async def detect_stream(
                 use_rag=True,
                 enable_feedback=enable_feedback,
                 similarity_threshold=similarity_threshold,
-                pacing_ms=260,
+                pacing_ms=220,
             ):
                 if evt["event"] == "workflow_complete":
                     resp_obj = DetectionResponse(**evt["data"])

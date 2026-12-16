@@ -18,35 +18,41 @@ logger = logging.getLogger(__name__)
 
 class KnowledgeBaseService:
     """
-    Manages the anti-leakage VisualNews + Chinese News knowledge base in MySQL/SQLite
-    and maintains an in-memory V2.0 Hybrid Semantic+Lexical FAISS cosine index for Top-K RAG retrieval.
+    V3.0 Pure VisualNews Anti-Leakage Knowledge Base Manager (MySQL/SQLite + Hybrid FAISS).
+    Only authentic VisualNews train records (and user-added train entries) are indexed.
     """
 
     def __init__(self) -> None:
-        self.faiss_index = HybridFaissIndex(dense_dim=128)
+        self.faiss_index = HybridFaissIndex(dense_dim=96)
         self.articles_by_id: dict[str, dict[str, Any]] = {}
         self._initialized = False
 
     def _load_seed_files(self) -> list[dict[str, Any]]:
-        items: list[dict[str, Any]] = []
-        for fname in ("knowledge_base.json", "visualnews_kb_train.json"):
-            p = DATA_DIR / fname
-            if p.exists():
-                loaded = json.loads(p.read_text(encoding="utf-8"))
-                items.extend(loaded)
-        return items
+        p = DATA_DIR / "visualnews_kb_train.json"
+        if p.exists():
+            return json.loads(p.read_text(encoding="utf-8"))
+        return []
 
     def initialize(self) -> None:
         if self._initialized and self.faiss_index.index is not None:
             return
         db = SessionLocal()
         try:
+            # Remove any legacy V1 synthetic Chinese seed entries (source_dataset == 'VisualNews_Train')
+            deleted = (
+                db.query(KnowledgeArticle)
+                .filter(KnowledgeArticle.source_dataset == "VisualNews_Train")
+                .delete(synchronize_session=False)
+            )
+            if deleted:
+                db.commit()
+                logger.info("Removed %d legacy V1 synthetic KB entries.", deleted)
+
             seed_items = self._load_seed_files()
             existing_ids = {r[0] for r in db.query(KnowledgeArticle.id).all()}
             new_rows: list[KnowledgeArticle] = []
             for item in seed_items:
                 if item.get("data_split", "train") != "train":
-                    logger.warning("Skipping non-train item %s for anti-leakage", item.get("id"))
                     continue
                 if item["id"] in existing_ids:
                     continue
@@ -54,7 +60,7 @@ class KnowledgeBaseService:
                 new_rows.append(
                     KnowledgeArticle(
                         id=item["id"],
-                        source_dataset=item.get("source_dataset", "VisualNews_Train"),
+                        source_dataset=item.get("source_dataset", "VisualNews_Train_Real"),
                         source_image_id=item.get("source_image_id", ""),
                         data_split=item.get("data_split", "train"),
                         title=item["title"][:500],
@@ -68,9 +74,11 @@ class KnowledgeBaseService:
                     )
                 )
             if new_rows:
-                db.bulk_save_objects(new_rows)
+                # Batch insert in chunks of 500 for smooth SQLite/MySQL compatibility
+                for i in range(0, len(new_rows), 500):
+                    db.bulk_save_objects(new_rows[i : i + 500])
                 db.commit()
-                logger.info("Seeded %d new anti-leakage knowledge articles into DB.", len(new_rows))
+                logger.info("Seeded %d real anti-leakage VisualNews articles into DB.", len(new_rows))
             self.rebuild_index(db)
             self._initialized = True
         finally:
@@ -97,12 +105,7 @@ class KnowledgeBaseService:
     @staticmethod
     def _build_index_text(art: dict[str, Any]) -> str:
         entities = " ".join(art.get("entities") or [])
-        scenes = " ".join(art.get("scene_tags") or [])
-        return (
-            f"{art.get('title', '')} {art.get('title', '')} "
-            f"{art.get('location', '')} {art.get('publish_date', '')} "
-            f"{entities} {scenes} {art.get('content', '')}"
-        )
+        return f"{art.get('title', '')} {entities} {art.get('content', '')}"
 
     def rebuild_index(self, db: Session | None = None) -> int:
         own_session = db is None
@@ -124,7 +127,7 @@ class KnowledgeBaseService:
                 texts.append(self._build_index_text(d))
             indexed = self.faiss_index.fit_documents(doc_ids, texts)
             logger.info(
-                "Hybrid FAISS cosine index built with %d documents (dense_dim=%d).",
+                "V3.0 Hybrid FAISS cosine index built with %d real VisualNews documents (dense_dim=%d).",
                 indexed,
                 self.faiss_index.dim,
             )
@@ -134,9 +137,9 @@ class KnowledgeBaseService:
                 session.close()
 
     def list_articles(self, db: Session, keyword: str = "", limit: int = 80) -> list[dict[str, Any]]:
-        query = db.query(KnowledgeArticle).order_by(KnowledgeArticle.id.asc())
-        rows = query.all()
-        items = [self._article_to_dict(r) for r in rows]
+        if not self._initialized:
+            self.initialize()
+        items = list(self.articles_by_id.values())
         if keyword.strip():
             kw = keyword.strip().lower()
             items = [
@@ -146,14 +149,14 @@ class KnowledgeBaseService:
                 or kw in x["content"].lower()
                 or kw in x["location"].lower()
                 or kw in x["id"].lower()
-                or kw in x["source_dataset"].lower()
+                or kw in x["source_outlet"].lower()
             ]
         return items[:limit]
 
     def add_article(self, db: Session, payload: KnowledgeArticleCreate) -> dict[str, Any]:
         if payload.data_split != "train":
             raise ValueError("Anti-leakage policy: only data_split='train' records may enter the RAG knowledge base.")
-        article_id = payload.id or f"E{uuid.uuid4().hex[:6].upper()}"
+        article_id = payload.id or f"VN_CUSTOM_{uuid.uuid4().hex[:6].upper()}"
         existing = db.query(KnowledgeArticle).filter(KnowledgeArticle.id == article_id).first()
         if existing:
             raise ValueError(f"Article ID {article_id} already exists.")
@@ -237,12 +240,12 @@ class KnowledgeBaseService:
         return candidates, valid
 
     def audit_anti_leakage(self) -> dict[str, Any]:
-        """Verify strictly zero ID overlap between local RAG KB and all eval/val datasets."""
+        """Verify strictly zero ID overlap between local VisualNews RAG KB and NewsCLIPpings val/test sets."""
         if not self._initialized:
             self.initialize()
 
         eval_items: list[dict] = []
-        for fname in ("newsclippings_eval_subset.json", "newsclippings_val_subset.json", "eval_dataset.json"):
+        for fname in ("newsclippings_eval_subset.json", "newsclippings_val_subset.json"):
             p = DATA_DIR / fname
             if p.exists():
                 eval_items.extend(json.loads(p.read_text(encoding="utf-8")))

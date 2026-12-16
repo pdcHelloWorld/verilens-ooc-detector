@@ -163,8 +163,8 @@ const stats = ref(null)
 const articles = ref([])
 const filterKw = ref('')
 
-const testQuery = ref('圆形大会堂 多国代表 同声传译耳机 弧形木质席位')
-const testThreshold = ref(0.22)
+const testQuery = ref('George W Bush Texas Rangers baseball Arlington')
+const testThreshold = ref(0.24)
 const searchResults = ref([])
 
 const showAddForm = ref(false)

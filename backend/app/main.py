@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.api import benchmark, detect, knowledge, settings as settings_api
-from app.config import NEWSCLIPPINGS_IMAGE_DIR, SAMPLE_IMAGE_DIR, UPLOAD_DIR, settings
+from app.config import NEWSCLIPPINGS_IMAGE_DIR, UPLOAD_DIR, settings
 from app.database import SessionLocal, active_db_backend, init_db
 from app.rag.knowledge_base import kb_service
 
@@ -29,7 +30,7 @@ async def lifespan(_app: FastAPI):
         db.close()
     kb_service.initialize()
     logger.info(
-        "VeriLens Backend Ready | DB=%s | LLM_MODE=%s | KB=%d articles",
+        "VeriLens V3.0 Ready | DB=%s | LLM_MODE=%s | KB=%d VisualNews articles",
         active_db_backend,
         settings.runtime.llm_mode,
         len(kb_service.articles_by_id),
@@ -39,8 +40,8 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="基于多智能体的图文失实信息检测系统 API",
-    description="A Multi-Agent System for Detecting Image-Text Inconsistency in Misinformation (GDUT Graduation Project V2.0)",
-    version="2.0.0",
+    description="A Multi-Agent System for Detecting Image-Text Inconsistency in Misinformation (V3.0 - Pure NewsCLIPpings + VisualNews)",
+    version="3.0.0",
     lifespan=lifespan,
 )
 
@@ -52,7 +53,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.mount("/static/samples", StaticFiles(directory=str(SAMPLE_IMAGE_DIR)), name="sample_images")
 app.mount("/static/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploaded_images")
 app.mount(
     "/static/newsclippings",
@@ -70,7 +70,7 @@ app.include_router(settings_api.router)
 def health_check():
     return {
         "status": "ok",
-        "version": "2.0.0",
+        "version": "3.0.0",
         "db_backend": active_db_backend,
         "llm_mode": settings.runtime.llm_mode,
         "kb_articles": len(kb_service.articles_by_id),
@@ -78,9 +78,6 @@ def health_check():
     }
 
 
-from pathlib import Path
-
 _FRONTEND_DIST = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
 if _FRONTEND_DIST.exists():
     app.mount("/", StaticFiles(directory=str(_FRONTEND_DIST), html=True), name="frontend_spa")
-

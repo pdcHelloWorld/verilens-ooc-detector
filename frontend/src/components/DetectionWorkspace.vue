@@ -143,7 +143,7 @@
             </button>
           </div>
 
-          <!-- Curated Built-in Samples (Chinese + Real NewsCLIPpings Tabs) -->
+          <!-- Official NewsCLIPpings Showcase Samples -->
           <div class="samples-section">
             <div class="sample-tabs">
               <button
@@ -157,18 +157,18 @@
               <button
                 type="button"
                 class="sample-tab"
-                :class="{ active: sampleTab === 'cn' }"
-                @click="sampleTab = 'cn'"
+                :class="{ active: sampleTab === 'ooc' }"
+                @click="sampleTab = 'ooc'"
               >
-                中文场景 (6)
+                OOC 失实
               </button>
               <button
                 type="button"
                 class="sample-tab"
-                :class="{ active: sampleTab === 'nc' }"
-                @click="sampleTab = 'nc'"
+                :class="{ active: sampleTab === 'pristine' }"
+                @click="sampleTab = 'pristine'"
               >
-                NewsCLIP 真图
+                图文一致
               </button>
             </div>
             <div class="sample-list">
@@ -253,8 +253,8 @@ const nodes = reactive({
 })
 
 const filteredSamples = computed(() => {
-  if (sampleTab.value === 'cn') return samples.value.filter((s) => s.category !== 'NewsCLIPpings 真实数据集')
-  if (sampleTab.value === 'nc') return samples.value.filter((s) => s.category === 'NewsCLIPpings 真实数据集')
+  if (sampleTab.value === 'ooc') return samples.value.filter((s) => s.category === 'ooc')
+  if (sampleTab.value === 'pristine') return samples.value.filter((s) => s.category === 'pristine')
   return samples.value
 })
 

@@ -9,22 +9,30 @@ from app.llm.simulator import local_engine
 from app.schemas import ArbitrationOutput, DimensionVerdict, ReasoningStep
 
 REWRITE_SYSTEM_PROMPT = """你是图文失实检测系统的“仲裁 Agent（Query 改写子模块）”。
-首轮仅根据配文检索外部知识库时，未能命中高于阈值的有效证据（可能由于配文含虚构专名、模糊指代或移花接木）。
-请结合【视觉理解 Agent 的客观画面特征】与【配文核心要素】，改写出 2 条更聚焦视觉地标/场景特征/客观主体或知名人物身份的简明检索 Query，用于发起第 2 轮补充检索。
-重要：若配文为英文新闻，改写的 Query 必须使用英文关键词（可结合视觉识别出的著名人物/地标/机构英文名）；若配文为中文则使用中文。
+首轮仅根据配文检索外部知识库时，未能命中高于阈值的有效证据（可能由于配文过于具体、含错位事件或偏门表述）。
+请结合【视觉理解 Agent 识别出的客观人物/场景/地标特征】与【配文中最核心的 2~3 个专有名词】，改写出 2 条更简洁聚焦核心实体与主题词的英文检索 Query，以便从 VisualNews 外部历史新闻库中召回背景佐证。
 严格返回 JSON：{"rewritten_queries": ["Query1", "Query2"]}"""
 
 ARBITRATION_SYSTEM_PROMPT = """你是图文失实检测系统的“仲裁 Agent”。你需要综合以下三方信息：
-1. 视觉理解 Agent 的客观画面描述（人物数量/外貌特征/服装/动作、具体场景、地标、画面文字OCR、时间天气线索）
-2. 文本抽取 Agent 的配文声明要素（声称人物、时间、地点、事件动作）
-3. 证据检索 Agent 从外部知识库召回的带编号证据（如 [E001]、[VN_TR_12345]）
+1. 视觉理解 Agent 的客观画面解析（独立看图得出的人物外貌/身份线索、动作、场景、OCR 与环境）
+2. 文本抽取 Agent 的配文声明要素（声称的人物、机构、时间、地点与事件）
+3. 证据检索 Agent 从防同源泄漏 VisualNews 外部知识库召回的带编号背景档案（如 [VN_TR_12345]）
 
-请从【主体一致性】【时空一致性】【事件逻辑一致性】三个维度逐一交叉裁决，判断该图文是否存在“张冠李戴 / 旧图新用 / 异地错位 / 人物或事件不符”等脱离语境失实（Out-of-Context, OOC）。
-关键裁决规则：
-1. 仔细比对画面实际呈现的人物身份/性别/人数/动作/职业/场景与配文声明是否匹配。只要画面中的关键人物、核心物体、动作或场景环境与配文声明存在明确不一致（例如：配文写人物A做某事，画面实为人物B或完全无关场景；或配文声称某事件/地点，画面特征或外部档案明确指向另一事件），必须果断判定 `display_status: "INCONSISTENT"` 且 `binary_label: 1`。
-2. 只有在主体、场景与事件逻辑均与图片高度吻合且未被外部证据证伪时，才判为 `CONSISTENT`（`binary_label: 0`）。
-3. 若外部有效证据为空：须切换保守模式将 `insufficient_evidence` 设为 `true`；若图文内生逻辑已存在明显矛盾（人物/物体/场景/动作不符），仍应判 `display_status: "INCONSISTENT"`、`binary_label: 1`；仅当画面与配文内生高度吻合但缺乏外部报道佐证时，判 `display_status: "INSUFFICIENT_EVIDENCE"`、`binary_label: 0`。
-4. 若引用外部证据，每条基于外部事实的判据必须在 `cited_evidence_ids` 中严格绑定输入的真实证据编号，绝不编造不存在的编号。
+重要背景说明（防泄漏 RAG 评测规范）：
+- 外部知识库经过严格防同源泄漏去重，因此**绝不会**包含待检图片本身或原配文的逐字拷贝，而是包含同一人物、机构、地点或相关历史事件的独立背景报道。
+- 请基于“背景档案佐证 + 客观视觉与配文逻辑交叉核验”综合裁决，**不要因为知识库里没有逐字一模一样的原新闻就机械判为“证据不足”！**
+
+裁决规则（严格执行）：
+1. **脱离语境失实（`display_status: "INCONSISTENT"`, `binary_label: 1`）**：
+   只要满足以下任一条件，必须果断判为失实：
+   - 画面中呈现的人物身份/外貌特征（如性别、年龄、肤色、发色、人数）、核心物体、动作或场景环境与配文声明存在明确矛盾；
+   - 或外部背景档案揭示配文中的人物、时间、地点、届次或事件语境与画面实际场景不符（张冠李戴 / 旧图新用 / 异地错位）。
+2. **图文一致（`display_status: "CONSISTENT"`, `binary_label: 0`）**：
+   当画面客观主体、人物特征、动作及场景环境与配文核心声明高度吻合、未见任何跨模态冲突，且召回的外部背景证据支持相关人物/机构/活动背景（或常识与视觉线索充分支持且无外部证伪）时，应明确判为 `CONSISTENT`，并在 `cited_evidence_ids` 中绑定相关佐证档案编号。
+3. **证据不足待核（`display_status: "INSUFFICIENT_EVIDENCE"`, `binary_label: 0`, `insufficient_evidence: true`）**：
+   **仅当**经过两轮检索后外部有效证据完全为空（`retrieved_evidences` 为空数组），**且**画面本身缺乏足够可辨识的人物/地标/动作线索以至于无法从图文逻辑确认一致性或冲突时，才切换保守模式标记 `INSUFFICIENT_EVIDENCE`。
+4. **证据编号绑定规范**：
+   `cited_evidence_ids` 中只能填写本次输入 `retrieved_evidences` 里真实存在的 `evidence_id`，严禁编造编号。
 
 请严格返回以下纯 JSON 结构（不要输出多余解释）：
 {
@@ -33,7 +41,7 @@ ARBITRATION_SYSTEM_PROMPT = """你是图文失实检测系统的“仲裁 Agent�
   "binary_label": 0 或 1,
   "confidence": 0.0~1.0之间的浮点数,
   "insufficient_evidence": true 或 false,
-  "verdict_summary": "一句清晰精准的中文总结核心判定、冲突点及关键证据",
+  "verdict_summary": "一句清晰精准的中文总结核心判定、三维度比对结论及引用证据编号",
   "dimensions": [
     {"dimension": "subject", "label": "主体一致性", "status": "MATCH|CONFLICT|UNCERTAIN", "explanation": "...", "cited_evidence_ids": []},
     {"dimension": "spatiotemporal", "label": "时空一致性", "status": "MATCH|CONFLICT|UNCERTAIN", "explanation": "...", "cited_evidence_ids": []},
@@ -44,7 +52,7 @@ ARBITRATION_SYSTEM_PROMPT = """你是图文失实检测系统的“仲裁 Agent�
     {"step_index": 2, "title": "...", "detail": "...", "cited_evidence_ids": []}
   ],
   "cited_evidence_ids": [],
-  "conservative_mode_note": "若触发保守模式请说明，否则空字符串"
+  "conservative_mode_note": "仅当 display_status 为 INSUFFICIENT_EVIDENCE 或无外部有效证据时说明，否则为空字符串"
 }"""
 
 
@@ -185,7 +193,14 @@ def _parse_live_arbitration(
             )
         )
 
-    insuff = bool(parsed.get("insufficient_evidence", len(valid_evidence_ids) == 0))
+    # Guardrail: if valid external evidences WERE found and verdict is CONSISTENT/INCONSISTENT, insufficient_evidence is False
+    has_ev = len(valid_evidence_ids) > 0
+    insuff = bool(parsed.get("insufficient_evidence", not has_ev))
+    if status in ("CONSISTENT", "INCONSISTENT") and has_ev:
+        insuff = False
+    if status == "INSUFFICIENT_EVIDENCE":
+        insuff = True
+
     return ArbitrationOutput(
         display_status=status,  # type: ignore[arg-type]
         display_label_zh=str(parsed.get("display_label_zh") or label_map[status]),
@@ -198,5 +213,5 @@ def _parse_live_arbitration(
         dimensions=dims,
         reasoning_steps=steps,
         cited_evidence_ids=_clean_cites(parsed.get("cited_evidence_ids")),
-        conservative_mode_note=str(parsed.get("conservative_mode_note", "")),
+        conservative_mode_note=str(parsed.get("conservative_mode_note", "")) if insuff else "",
     )

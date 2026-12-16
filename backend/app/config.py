@@ -77,7 +77,7 @@ class RuntimeConfig(BaseModel):
     mllm_vision_model: str = "deepseek-flash"
     mllm_text_model: str = "deepseek-flash"
     rag_top_k: int = 5
-    rag_similarity_threshold: float = 0.28
+    rag_similarity_threshold: float = 0.24
     agent_max_json_retries: int = 2
     max_retrieval_rounds: int = 2
 
@@ -99,7 +99,7 @@ class AppSettings:
             mllm_vision_model=os.getenv("MLLM_VISION_MODEL", "deepseek-flash"),
             mllm_text_model=os.getenv("MLLM_TEXT_MODEL", "deepseek-flash"),
             rag_top_k=int(os.getenv("RAG_TOP_K", "5")),
-            rag_similarity_threshold=float(os.getenv("RAG_SIMILARITY_THRESHOLD", "0.28")),
+            rag_similarity_threshold=float(os.getenv("RAG_SIMILARITY_THRESHOLD", "0.24")),
             agent_max_json_retries=int(os.getenv("AGENT_MAX_JSON_RETRIES", "2")),
             max_retrieval_rounds=int(os.getenv("MAX_RETRIEVAL_ROUNDS", "2")),
         )

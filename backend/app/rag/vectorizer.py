@@ -11,27 +11,27 @@ from sklearn.preprocessing import normalize
 
 class HybridFaissIndex:
     """
-    V2.0 Hybrid Bilingual (English + Chinese) Text Vector Index backed by FAISS IndexFlatIP.
-    - Word n-gram (1..2) + Char n-gram (2..3) TF-IDF captures exact named entities (e.g. Obama, Gaza, 郑州, 日内瓦)
-    - TruncatedSVD (LSA Semantic Projection) projects sparse features into compact 384-dim dense semantic vectors
-      so large VisualNews corpora (1,000~5,000+ articles) stay memory-light (< 100 MB on Render 512MB RAM!)
-      while preserving semantic generalization and exact lexical entity matching via hybrid score fusion.
+    V3.0 Entity-Focused Hybrid Semantic + Lexical FAISS Index (optimized for 4,000+ VisualNews articles).
+    - Word n-gram (1..2) TF-IDF with English stopword removal prevents function words from diluting cosine scores
+    - Char_wb (3..5) TF-IDF adds morphological/spelling resilience for international names (e.g. Binyamin/Benjamin)
+    - 96-dim TruncatedSVD + FAISS IndexFlatIP delivers semantic recall while keeping Render Free Tier RAM < 380 MB
     """
 
-    def __init__(self, dense_dim: int = 128) -> None:
+    def __init__(self, dense_dim: int = 96) -> None:
         self.dense_dim = dense_dim
         self.word_vectorizer = TfidfVectorizer(
             analyzer="word",
+            stop_words="english",
             token_pattern=r"(?u)\b[A-Za-z0-9\u4e00-\u9fa5]{2,}\b",
             ngram_range=(1, 2),
             sublinear_tf=True,
-            max_features=12000,
+            max_features=22000,
         )
         self.char_vectorizer = TfidfVectorizer(
             analyzer="char_wb",
-            ngram_range=(2, 3),
+            ngram_range=(3, 5),
             sublinear_tf=True,
-            max_features=10000,
+            max_features=14000,
         )
         self.svd: TruncatedSVD | None = None
         self.sparse_matrix = None
@@ -57,14 +57,13 @@ class HybridFaissIndex:
         c_mat = self.char_vectorizer.fit_transform(norm_texts)
         try:
             w_mat = self.word_vectorizer.fit_transform(norm_texts)
-            combined_sparse = hstack([w_mat * 0.90, c_mat * 0.65]).tocsr()
+            # Prioritize exact stopword-filtered word/bigram entity matches over subword noise
+            combined_sparse = hstack([w_mat * 1.15, c_mat * 0.45]).tocsr()
         except ValueError:
             combined_sparse = c_mat.tocsr()
 
-        # L2-normalized sparse matrix for exact entity cosine scoring
         self.sparse_matrix = normalize(combined_sparse, norm="l2", axis=1)
 
-        # Build compact dense FAISS IndexFlatIP (LSA semantic projection when corpus is large enough)
         n_features = combined_sparse.shape[1]
         if n_docs >= 40 and n_features > self.dense_dim:
             target_dim = min(self.dense_dim, n_docs - 2, n_features - 1)
@@ -88,17 +87,12 @@ class HybridFaissIndex:
         c_q = self.char_vectorizer.transform([norm_q])
         try:
             w_q = self.word_vectorizer.transform([norm_q])
-            combined = hstack([w_q * 0.90, c_q * 0.65]).tocsr()
+            combined = hstack([w_q * 1.15, c_q * 0.45]).tocsr()
         except Exception:
             combined = c_q.tocsr()
         return normalize(combined, norm="l2", axis=1)
 
     def search(self, query: str, top_k: int = 5) -> list[tuple[str, float]]:
-        """
-        Hybrid FAISS Dense Semantic Recall + Exact Sparse Entity Cosine Reranking.
-        Combines FAISS IndexFlatIP cosine recall (Top-40) with exact sparse cosine similarity
-        so both semantic synonyms AND exact named entities/dates achieve high Hit@5!
-        """
         if self.index is None or self.sparse_matrix is None or not self.doc_ids:
             return []
 
@@ -106,10 +100,8 @@ class HybridFaissIndex:
         if q_sparse.nnz == 0:
             return []
 
-        # 1. Exact lexical cosine scores across corpus (fast sparse dot product)
         lex_scores = (self.sparse_matrix @ q_sparse.T).toarray().ravel()
 
-        # 2. Dense semantic FAISS cosine search
         if self.svd is not None:
             q_dense = self.svd.transform(q_sparse).astype("float32")
         else:
@@ -118,12 +110,19 @@ class HybridFaissIndex:
         q_norm[q_norm == 0] = 1.0
         q_dense_norm = np.ascontiguousarray(q_dense / q_norm, dtype="float32")
 
-        cand_k = min(max(top_k * 8, 40), len(self.doc_ids))
+        cand_k = min(max(top_k * 10, 50), len(self.doc_ids))
         dense_scores, dense_indices = self.index.search(q_dense_norm, cand_k)
 
-        # Merge candidate pool from both FAISS semantic Top-40 and lexical Top-40
-        lex_top_idx = np.argpartition(lex_scores, -cand_k)[-cand_k:] if len(lex_scores) > cand_k else np.arange(len(lex_scores))
-        dense_map = {int(idx): float(max(0.0, sc)) for idx, sc in zip(dense_indices[0], dense_scores[0]) if idx >= 0}
+        lex_top_idx = (
+            np.argpartition(lex_scores, -cand_k)[-cand_k:]
+            if len(lex_scores) > cand_k
+            else np.arange(len(lex_scores))
+        )
+        dense_map = {
+            int(idx): float(max(0.0, sc))
+            for idx, sc in zip(dense_indices[0], dense_scores[0])
+            if idx >= 0
+        }
         pool = set(dense_map.keys()) | {int(i) for i in lex_top_idx}
 
         fused: list[tuple[str, float]] = []
@@ -131,8 +130,12 @@ class HybridFaissIndex:
             lex_sc = float(max(0.0, lex_scores[idx]))
             sem_sc = dense_map.get(idx, 0.0)
             if self.svd is not None:
-                # Lexical-gated semantic boost avoids language-cluster inflation on mixed CN/EN corpora
-                score = (0.82 * lex_sc + 0.18 * sem_sc) if lex_sc >= 0.12 else (0.90 * lex_sc + 0.10 * sem_sc * lex_sc)
+                # Entity-gated hybrid fusion: reward exact entity match + semantic LSA corroboration
+                score = (
+                    (0.76 * lex_sc + 0.24 * sem_sc)
+                    if lex_sc >= 0.10
+                    else (0.88 * lex_sc + 0.12 * sem_sc * lex_sc)
+                )
             else:
                 score = lex_sc
             fused.append((self.doc_ids[idx], float(min(1.0, max(0.0, score)))))

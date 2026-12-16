@@ -1,42 +1,50 @@
-# NewsCLIPpings 真实实测（deepseek-flash · 20条均衡子集）
+# V3.0 NewsCLIPpings 实测（deepseek-flash · 3K防泄漏KB · 20条均衡子集）
 
-- **评测数据集**: `NewsCLIPpings_Merged_Balanced_Real (20 Samples · Anti-Leakage 1:1)`
+- **评测数据集**: `NewsCLIPpings_Merged_Balanced_Real (20 Samples · 3,000 VisualNews KB)`
 - **样本统计**: 共 20 条（正样本 OOC=10，负样本 Pristine=10，1:1 均衡）
-- **RAG 相似度阈值**: `0.22` (Top-5)
+- **RAG 相似度阈值**: `0.24` (Top-5)
 - **防同源泄漏校验**: `PASS (0重叠)` (文章ID交集=0，图像ID交集=0)
 
 ## 一、主实验与消融实验指标对比表（二分类主标签口径）
 
 | 方案名称 | 架构配置 | Accuracy (%) | Precision (%) | Recall (%) | Macro-F1 (%) | Hit@5 (%) | 证据不足占比 (%) | 可解释证据链 |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| 本文多智能体方案（deepseek-flash） | 4-Agent + RAG + 单轮补检 | **80.00** | 100.00 | 60.00 | **79.17** | 100.00 | 75.00 | 支持 |
-| 消融组3：去单轮补检反馈 | w/o Feedback Loop | **80.00** | 100.00 | 60.00 | **79.17** | 100.00 | 75.00 | 支持 |
-| 消融组2：去分步拆解 | w/o Decomposition | **75.00** | 100.00 | 50.00 | **73.33** | 100.00 | 0.00 | 无 |
-| 消融组1：去外部 RAG | w/o RAG | **75.00** | 100.00 | 50.00 | **73.33** | 0.00 | 100.00 | 无 |
-| 核心基线：同基座单模型直判（deepseek-flash） | Single-Model Direct | **70.00** | 100.00 | 40.00 | **67.03** | 0.00 | 100.00 | 无 |
+| 本文多智能体方案 V3.0（deepseek-flash） | 4-Agent + 3K RAG + 单轮补检 | **80.00** | 100.00 | 60.00 | **79.17** | 100.00 | 0.00 | 支持 |
+| 消融组3：去单轮补检反馈 | w/o Feedback Loop | **80.00** | 100.00 | 60.00 | **79.17** | 100.00 | 0.00 | 支持 |
+| 消融组2：去分步拆解 | w/o Decomposition | **75.00** | 85.71 | 60.00 | **74.42** | 100.00 | 0.00 | 无 |
+| 消融组1：去外部 RAG | w/o RAG | **85.00** | 100.00 | 70.00 | **84.65** | 0.00 | 100.00 | 无 |
+| 核心基线：同基座单模型直判（deepseek-flash） | Single-Model Direct | **75.00** | 100.00 | 50.00 | **73.33** | 0.00 | 100.00 | 无 |
 
 ## 二、典型案例证据链定性对比
 
-### 案例 `NC_TEST_004` (NewsCLIPpings (guardian · out_of_context))
-- **待检配文**: The US president Barack Obama and Israeli prime minister Binyamin Netanyahu at the White House in September 2010
+### 案例 `NC_TEST_008` (NewsCLIPpings (guardian · out_of_context))
+- **待检配文**: Randall Park playing Kim Jungun in the film The Interview which has sparked suspicions that the destructive attack on Sony Pictures was instigated by North Korea
 - **真实标签**: 脱离语境失实 (OOC)
-- **单模型直判**: 图文一致 (误判) — 图片显示奥巴马在白宫活动现场与人握手，身旁可见内塔尼亚胡及希拉里等官员，场景与2010年9月白宫中东和平会谈相符。配文仅说明奥巴马与内塔尼亚胡在白宫，未与实际画面矛盾，图文一致。
-- **去补检消融**: 脱离语境失实 (正确) — 配文称画面为奥巴马与内塔尼亚胡2010年9月在白宫，但画面中与奥巴马握手的是白发男性（更符合穆巴拉克等人物），且检索证据VN_TR_914535显示2010年9月白宫东厅那场多方中东和谈场合的主角是奥巴马、穆巴拉克、阿巴斯、阿卜杜拉二世等，内塔尼亚胡并非握手主体，属人物张冠李戴。
-- **本文多智能体**: 脱离语境失实 (正确) | 补检触发=False | 引用证据=['VN_TR_914535']
-  - 结论摘要：配文称画面为奥巴马与内塔尼亚胡2010年9月在白宫，但画面中与奥巴马握手的是白发男性（更符合穆巴拉克等人物），且检索证据VN_TR_914535显示2010年9月白宫东厅那场多方中东和谈场合的主角是奥巴马、穆巴拉克、阿巴斯、阿卜杜拉二世等，内塔尼亚胡并非握手主体，属人物张冠李戴。
-
-### 案例 `NC_TEST_016` (NewsCLIPpings (washington_post · out_of_context))
-- **待检配文**: DC Public Schools Chancellor Kaya Henderson speaks before the DC Council and the public about her reasons for proposing to close 20 schools at the Wilson Building on Nov 15
-- **真实标签**: 脱离语境失实 (OOC)
-- **单模型直判**: 图文一致 (误判) — 图中灰白短发、戴眼镜的女性与DC公立学校校长Kaya Henderson形象相符，场景也符合在Wilson Building出席市议会听证会。配文所述事件与画面人物、场合一致，未见明显脱离语境失实。
-- **去补检消融**: 脱离语境失实 (正确) — 配文声称画面人物为DC公立学校总校长Kaya Henderson在Wilson Building就关闭20所学校向市议会陈词，但画面实为一名灰白短发、戴细框眼镜的年长女性特写，与Kaya Henderson（案发时期为四十岁上下、深色短发的非裔女性）外貌特征明显不符；唯一召回的外部证据指向另一场无关听证会，无法佐证配文，故判为脱离语境失实。
-- **本文多智能体**: 脱离语境失实 (正确) | 补检触发=False | 引用证据=['VN_TR_45168']
-  - 结论摘要：配文声称画面人物为DC公立学校总校长Kaya Henderson在Wilson Building就关闭20所学校向市议会陈词，但画面实为一名灰白短发、戴细框眼镜的年长女性特写，与Kaya Henderson（案发时期为四十岁上下、深色短发的非裔女性）外貌特征明显不符；唯一召回的外部证据指向另一场无关听证会，无法佐证配文，故判为脱离语境失实。
+- **单模型直判**: 图文一致 (误判) — 图片确为Randall Park在电影《刺杀金正恩》（The Interview）中饰演金正恩的剧照；配文所述电影引发索尼影业遭袭与朝鲜有关的怀疑也符合该片背景，图文一致。
+- **去补检消融**: 脱离语境失实 (正确) — 配文声称画面为 Randall Park 在《The Interview》中饰演金正恩，但画面实际是一名穿灰西装、系红领结、外貌疑似 Jim Parsons 的中年白人男性在蓝绿色复古轿车内探身微笑，人物身份与族裔特征同 Randall Park／金正恩完全不符，属张冠李戴的脱离语境失实；背景档案 [VN_TR_688813][VN_TR_1274553][VN_TR_529282][VN_TR_68113] 仅证实影片与索尼被黑事件本身，均指向 Randall Park 饰演金正恩的剧照，与当前画面主体无关。
+- **本文多智能体**: 脱离语境失实 (正确) | 补检触发=False | 引用证据=['VN_TR_688813', 'VN_TR_1274553', 'VN_TR_529282', 'VN_TR_68113', 'VN_TR_937228']
+  - 结论摘要：配文声称画面为 Randall Park 在《The Interview》中饰演金正恩，但画面实际是一名穿灰西装、系红领结、外貌疑似 Jim Parsons 的中年白人男性在蓝绿色复古轿车内探身微笑，人物身份与族裔特征同 Randall Park／金正恩完全不符，属张冠李戴的脱离语境失实；背景档案 [VN_TR_688813][VN_TR_1274553][VN_TR_529282][VN_TR_68113] 仅证实影片与索尼被黑事件本身，均指向 Randall Park 饰演金正恩的剧照，与当前画面主体无关。
 
 ### 案例 `NC_TEST_020` (NewsCLIPpings (usa_today · out_of_context))
 - **待检配文**: Vanya Shivashankar and Gokul Venkatachalam have been declared cochampions of the 88th Scripps National Spelling Bee
 - **真实标签**: 脱离语境失实 (OOC)
-- **单模型直判**: 图文一致 (误判) — 配文称两人为第88届Scripps全国拼字比赛共同冠军；图片显示两名参赛者在舞台上庆祝，左侧一人举奖杯，场景与拼字比赛颁奖相符，图文一致。
-- **去补检消融**: 脱离语境失实 (正确) — 配文声称的2015年第88届拼字比赛并列冠军为女生Vanya Shivashankar与男生Gokul Venkatachalam，但画面实为两名年轻男性同台竞技庆祝，且检索档案指向2016年（Jairam Hathwar/Nihar Janga）与2014年（Ansun Sujoe/Sriram Hathwar）等其他届次的并列冠军合影，人物身份与届次均不符，属张冠李戴式脱离语境失实。
-- **本文多智能体**: 脱离语境失实 (正确) | 补检触发=False | 引用证据=['VN_TR_377763', 'VN_TR_382049', 'VN_TR_356005', 'VN_TR_376211']
-  - 结论摘要：配文声称的2015年第88届拼字比赛并列冠军为女生Vanya Shivashankar与男生Gokul Venkatachalam，但画面实为两名年轻男性同台竞技庆祝，且检索档案指向2016年（Jairam Hathwar/Nihar Janga）与2014年（Ansun Sujoe/Sriram Hathwar）等其他届次的并列冠军合影，人物身份与届次均不符，属张冠李戴式脱离语境失实。
+- **单模型直判**: 图文一致 (误判) — 图片显示两名男孩在拼字比赛舞台上庆祝夺冠，与配文所称第88届Scripps National Spelling Bee并列冠军的场景一致，未见脱离语境或图文不符。
+- **去补检消融**: 脱离语境失实 (正确) — 配文称 Vanya Shivashankar 与 Gokul Venkatachalam 为第88届斯克里普斯全国拼字比赛并列冠军，但画面实为紫色蜂窝背景演播室中的两名男孩手持蓝色小桶、无奖杯与拼字比赛场景，人物特征与事件语境均不符；背景档案[VN_TR_382912][VN_TR_1495567][VN_TR_1108030][VN_TR_65015]仅佐证2015年二人确为并列冠军，反证图片为张冠李戴的无关画面。
+- **本文多智能体**: 脱离语境失实 (正确) | 补检触发=False | 引用证据=['VN_TR_382912', 'VN_TR_1495567', 'VN_TR_1108030', 'VN_TR_65015']
+  - 结论摘要：配文称 Vanya Shivashankar 与 Gokul Venkatachalam 为第88届斯克里普斯全国拼字比赛并列冠军，但画面实为紫色蜂窝背景演播室中的两名男孩手持蓝色小桶、无奖杯与拼字比赛场景，人物特征与事件语境均不符；背景档案[VN_TR_382912][VN_TR_1495567][VN_TR_1108030][VN_TR_65015]仅佐证2015年二人确为并列冠军，反证图片为张冠李戴的无关画面。
+
+### 案例 `NC_TEST_002` (NewsCLIPpings (guardian · out_of_context))
+- **待检配文**: A woman waits to have Republican presidential candidate Ben Carson autograph her book at the Iowa State Fair in Des Moines
+- **真实标签**: 脱离语境失实 (OOC)
+- **单模型直判**: 脱离语境失实 (正确) — 画面中签名者为特朗普，所签为TIME杂志封面，而非Ben Carson为其书签名，配文人物与物品均与图片明显不符，属脱离语境失实。
+- **去补检消融**: 脱离语境失实 (正确) — 画面中持笔签名者为金发、身着深色西装的男性（外貌高度疑似唐纳德·特朗普），所签对象是《时代》(TIME)杂志封面，场景为昏暗室内人群围观环境，与配文所称“非裔共和党总统候选人本·卡森在得梅因州博览会现场为女性签名书籍”在主体身份、物品与时空场景三个维度全面矛盾，属张冠李戴式脱离语境失实（背景档案 VN_TR_67999、VN_TR_62605 仅能佐证卡森确为活跃于艾奥瓦州竞选活动的共和党候选人，反而印证画面主体并非其人）。
+- **本文多智能体**: 脱离语境失实 (正确) | 补检触发=False | 引用证据=['VN_TR_67999', 'VN_TR_62605', 'VN_TR_63052']
+  - 结论摘要：画面中持笔签名者为金发、身着深色西装的男性（外貌高度疑似唐纳德·特朗普），所签对象是《时代》(TIME)杂志封面，场景为昏暗室内人群围观环境，与配文所称“非裔共和党总统候选人本·卡森在得梅因州博览会现场为女性签名书籍”在主体身份、物品与时空场景三个维度全面矛盾，属张冠李戴式脱离语境失实（背景档案 VN_TR_67999、VN_TR_62605 仅能佐证卡森确为活跃于艾奥瓦州竞选活动的共和党候选人，反而印证画面主体并非其人）。
+
+### 案例 `NC_TEST_004` (NewsCLIPpings (guardian · out_of_context))
+- **待检配文**: The US president Barack Obama and Israeli prime minister Binyamin Netanyahu at the White House in September 2010
+- **真实标签**: 脱离语境失实 (OOC)
+- **单模型直判**: 图文一致 (误判) — 图中可见奥巴马与内塔尼亚胡同处白宫会议场合，配文称二人于2010年9月在白宫，未明确声称握手对象是内塔尼亚胡，因此不能认定图文不符或脱离语境失实。
+- **去补检消融**: 图文一致 (误判) — 画面右侧黑人男性外貌、着装（深色西装、浅蓝衬衫、蓝领带、翻领徽章）与奥巴马高度吻合，左侧白发白人男性侧身背向镜头，其年龄与发色符合2010年前后内塔尼亚胡的特征；正式会场环境与白宫室内接待场景相容，未见跨模态冲突，背景档案 [VN_TR_45384][VN_TR_46568][VN_TR_47123][VN_TR_45032] 佐证奥巴马在白宫多场活动，[VN_TR_41134] 佐证内塔尼亚胡家族政治语境，判为图文一致（具体月份仅凭画面无法独立核实，但无证伪线索）。
+- **本文多智能体**: 图文一致 (误判) | 补检触发=False | 引用证据=['VN_TR_45384', 'VN_TR_46568', 'VN_TR_47123', 'VN_TR_45032', 'VN_TR_41134']
+  - 结论摘要：画面右侧黑人男性外貌、着装（深色西装、浅蓝衬衫、蓝领带、翻领徽章）与奥巴马高度吻合，左侧白发白人男性侧身背向镜头，其年龄与发色符合2010年前后内塔尼亚胡的特征；正式会场环境与白宫室内接待场景相容，未见跨模态冲突，背景档案 [VN_TR_45384][VN_TR_46568][VN_TR_47123][VN_TR_45032] 佐证奥巴马在白宫多场活动，[VN_TR_41134] 佐证内塔尼亚胡家族政治语境，判为图文一致（具体月份仅凭画面无法独立核实，但无证伪线索）。
