@@ -70,7 +70,7 @@ app.include_router(settings_api.router)
 def health_check():
     return {
         "status": "ok",
-        "version": "1.0.0",
+        "version": "2.0.0",
         "db_backend": active_db_backend,
         "llm_mode": settings.runtime.llm_mode,
         "kb_articles": len(kb_service.articles_by_id),
