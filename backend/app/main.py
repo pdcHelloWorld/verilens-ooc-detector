@@ -53,6 +53,15 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.middleware("http")
+async def disable_html_cache(request, call_next):
+    response = await call_next(request)
+    if request.url.path in ("/", "/index.html") or "text/html" in response.headers.get("content-type", ""):
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+    return response
+
+
 app.mount("/static/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploaded_images")
 app.mount(
     "/static/newsclippings",
