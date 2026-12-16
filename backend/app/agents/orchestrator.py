@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 import uuid
 from datetime import datetime
@@ -14,13 +15,65 @@ from app.agents.text_agent import TextAgent
 from app.agents.visual_agent import VisualAgent
 from app.config import settings
 from app.llm.client import mllm_client
-from app.schemas import DetectionResponse, RetrievalAgentOutput, WorkflowNodeTrace
+from app.schemas import DetectionResponse, RetrievalAgentOutput, RetrievedEvidence, VisualAgentOutput, WorkflowNodeTrace
+
+_STOP_EN = {
+    "the", "and", "for", "with", "from", "that", "this", "into", "over", "after", "before",
+    "man", "woman", "men", "women", "person", "people", "wearing", "suit", "shirt", "photo",
+    "image", "scene", "background", "standing", "sitting", "looking", "holding", "white",
+    "black", "blue", "grey", "gray", "dark", "light", "indoor", "outdoor", "daytime",
+}
+
+
+def compute_visual_evidence_alignment(
+    visual: VisualAgentOutput,
+    evidences: list[RetrievedEvidence],
+) -> tuple[float, list[str]]:
+    """
+    V4.0 Cross-Modal Evidence Coverage Check:
+    Measures whether Round-1 (caption-driven) evidences actually cover the distinctive entities/OCR/cues
+    observed independently by VisualAgent.
+    In Out-of-Context misinformation, Round-1 often matches the misleading CAPTION, while showing
+    near-zero overlap with the IMAGE's actual person/venue/OCR — which should trigger Round-2
+    visual-grounded supplementary retrieval!
+    """
+    if not evidences:
+        return 0.0, []
+
+    vis_text = " ".join(
+        [visual.summary, visual.scene, visual.location_cues]
+        + list(visual.entities or [])
+        + list(visual.ocr_text or [])
+    )
+    # Extract distinctive English proper nouns / OCR tokens / acronyms from visual output
+    vis_tokens = {
+        tok.lower()
+        for tok in re.findall(r"\b[A-Za-z][A-Za-z0-9\-]{2,}\b", vis_text)
+        if tok.lower() not in _STOP_EN
+    }
+    if not vis_tokens:
+        # No English proper nouns/OCR observed by VisualAgent -> zero verified entity overlap with English KB
+        return 0.0, []
+
+    ev_blob = " ".join(f"{e.title} {e.content}" for e in evidences).lower()
+    matched = sorted(tok for tok in vis_tokens if tok in ev_blob)
+    coverage = len(matched) / max(1, min(len(vis_tokens), 6))
+    return round(min(1.0, coverage), 3), matched
 
 
 class MultiAgentOrchestrator:
     """
-    Lightweight Python async orchestration engine:
-    Shared Context + Sequential Main Pipeline + Single-Round Evidence Re-retrieval Feedback Loop.
+    V4.0 Lightweight Python Async Orchestration Engine:
+    Shared Context + Sequential Main Pipeline + Single-Round Dual-Channel Cross-Modal Feedback Loop.
+    Round-1 runs completely blind visual parsing -> text claim extraction -> caption RAG -> Round-1 Arbitration.
+    Round-2 Feedback triggers ONLY when EITHER:
+      (A) Round-1 caption-driven retrieval finds 0 evidences above threshold, OR
+      (B) Round-1 Arbitration found no surface contradiction (binary_label == 0) with modest confidence (<= 0.78)
+          AND low visual-evidence alignment (vis_align < 0.20).
+    When triggered, ArbitrationAgent initiates BOTH:
+      1) Visual-grounded RAG Query Rewriting -> RetrievalAgent Round-2, AND
+      2) Targeted Pixel Re-Inspection -> VisualAgent Round-2 (verify_targeted),
+    followed by Final Round-2 Arbitration Synthesis!
     """
 
     def __init__(self) -> None:
@@ -38,7 +91,7 @@ class MultiAgentOrchestrator:
         enable_feedback: bool = True,
         visual_override: dict[str, Any] | None = None,
         similarity_threshold: float | None = None,
-        pacing_ms: int = 240,
+        pacing_ms: int = 220,
     ) -> AsyncGenerator[dict[str, Any], None]:
         t_start = time.perf_counter()
         record_id = str(uuid.uuid4())
@@ -69,7 +122,7 @@ class MultiAgentOrchestrator:
             },
         }
 
-        # Step 1: Visual Understanding Agent
+        # Step 1: Visual Understanding Agent (Round 1 - strictly blind to caption to prevent hallucination)
         yield {
             "event": "node_start",
             "data": {"node_id": "visual_agent", "title": self.visual_agent.title, "round": 1},
@@ -125,7 +178,10 @@ class MultiAgentOrchestrator:
             },
         }
 
-        # Step 3: Evidence Retrieval Agent (Round 1)
+        # Step 3: Evidence Retrieval Agent (Round 1 - Caption-driven)
+        r1_log = None
+        vis_align = 1.0
+        matched_vis_toks: list[str] = []
         if use_rag:
             yield {
                 "event": "node_start",
@@ -133,16 +189,19 @@ class MultiAgentOrchestrator:
             }
             await _pace()
             r1_log = await self.retrieval_agent.run_round(ctx, queries=txt_out.retrieval_queries, round_num=1)
-            r1_status = "completed" if r1_log.valid_evidences else "warning"
+            vis_align, matched_vis_toks = compute_visual_evidence_alignment(vis_out, r1_log.valid_evidences)
+
+            r1_empty = len(r1_log.valid_evidences) == 0
+            r1_status = "warning" if r1_empty else "completed"
             ctx.workflow_trace.append(
                 WorkflowNodeTrace(
                     node_id="retrieval_agent",
-                    title=f"{self.retrieval_agent.title}（第1轮）",
+                    title=f"{self.retrieval_agent.title}（第1轮·配文侧）",
                     status=r1_status,  # type: ignore[arg-type]
                     round=1,
                     latency_ms=r1_log.latency_ms,
                     summary=(
-                        f"Top-{settings.runtime.rag_top_k} 召回中命中 {len(r1_log.valid_evidences)} 条有效证据（最高相似度 {r1_log.max_similarity:.2f}）"
+                        f"配文侧命中 {len(r1_log.valid_evidences)} 条（最高 {r1_log.max_similarity:.2f}，视觉对齐度 {vis_align:.2f}）"
                         if r1_log.valid_evidences
                         else f"首轮未命中高于阈值 {r1_log.threshold:.2f} 的有效证据（最高 {r1_log.max_similarity:.2f}）"
                     ),
@@ -159,84 +218,120 @@ class MultiAgentOrchestrator:
                     "output": ctx.retrieval_output.model_dump() if ctx.retrieval_output else {},
                 },
             }
-
-            # Conditional Feedback Branch: Single-Round Query Rewrite + Supplementary Retrieval
-            if enable_feedback and len(r1_log.valid_evidences) == 0:
-                yield {
-                    "event": "feedback_trigger",
-                    "data": {
-                        "from_node": "arbitration_agent",
-                        "to_node": "retrieval_agent",
-                        "reason": f"首轮检索最高相似度 {r1_log.max_similarity:.2f} 低于阈值 {r1_log.threshold:.2f}，触发仲裁 Agent 改写 Query 发起第 2 轮补检",
-                    },
-                }
-                await _pace()
-                rewritten = await self.arbitration_agent.rewrite_queries(ctx)
-                ctx.rewritten_queries = rewritten
-                ctx.workflow_trace.append(
-                    WorkflowNodeTrace(
-                        node_id="query_rewrite",
-                        title="单轮补检反馈（Query改写）",
-                        status="feedback",
-                        round=2,
-                        latency_ms=15,
-                        summary=f"融合视觉线索改写 {len(rewritten)} 条补检 Query",
-                    )
-                )
-                yield {
-                    "event": "node_start",
-                    "data": {
-                        "node_id": "retrieval_agent",
-                        "title": f"{self.retrieval_agent.title}（第2轮补检）",
-                        "round": 2,
-                        "rewritten_queries": rewritten,
-                    },
-                }
-                await _pace()
-                r2_log = await self.retrieval_agent.run_round(ctx, queries=rewritten, round_num=2)
-                r2_status = "completed" if r2_log.valid_evidences else "warning"
-                ctx.workflow_trace.append(
-                    WorkflowNodeTrace(
-                        node_id="retrieval_agent_r2",
-                        title=f"{self.retrieval_agent.title}（第2轮补检）",
-                        status=r2_status,  # type: ignore[arg-type]
-                        round=2,
-                        latency_ms=r2_log.latency_ms,
-                        summary=(
-                            f"补检成功命中 {len(r2_log.valid_evidences)} 条有效证据（最高相似度 {r2_log.max_similarity:.2f}）"
-                            if r2_log.valid_evidences
-                            else f"第 2 轮补检仍无高于阈值 {r2_log.threshold:.2f} 的证据，将切换保守模式"
-                        ),
-                    )
-                )
-                yield {
-                    "event": "node_complete",
-                    "data": {
-                        "node_id": "retrieval_agent",
-                        "title": self.retrieval_agent.title,
-                        "round": 2,
-                        "status": r2_status,
-                        "latency_ms": r2_log.latency_ms,
-                        "rewritten_queries": rewritten,
-                        "output": ctx.retrieval_output.model_dump() if ctx.retrieval_output else {},
-                    },
-                }
         else:
             ctx.retrieval_output = RetrievalAgentOutput()
 
-        # Step 4: Arbitration Agent
+        # Step 4: Arbitration Agent (Round 1 Preliminary Synthesis)
         yield {
             "event": "node_start",
             "data": {"node_id": "arbitration_agent", "title": self.arbitration_agent.title, "round": 1},
         }
         await _pace()
         arb_out = await self.arbitration_agent.run(ctx)
+
+        # V4.0 Dual-Condition Single-Round Cross-Modal Feedback Gate
+        need_r2 = False
+        feedback_reason = ""
+        if use_rag and enable_feedback and r1_log is not None:
+            if len(r1_log.valid_evidences) == 0:
+                need_r2 = True
+                feedback_reason = (
+                    f"首轮配文检索最高相似度 {r1_log.max_similarity:.2f} 低于阈值 {r1_log.threshold:.2f}，"
+                    "触发仲裁 Agent 发起单轮「视觉侧 Query 改写补检 + 视觉定向像素复核」闭环"
+                )
+            elif arb_out.binary_label == 0 and arb_out.confidence <= 0.78 and vis_align < 0.20:
+                need_r2 = True
+                feedback_reason = (
+                    f"首轮盲视解析未检出表层冲突，但视觉对齐度较低（{vis_align:.2f}）且仲裁置信度偏低（{arb_out.confidence:.2f}），"
+                    "触发仲裁 Agent 发起单轮「视觉定向像素复核 + 跨模态证据补检」"
+                )
+
+        if need_r2:
+            yield {
+                "event": "feedback_trigger",
+                "data": {
+                    "from_node": "arbitration_agent",
+                    "to_node": "retrieval_agent",
+                    "reason": feedback_reason,
+                    "visual_alignment": vis_align,
+                    "matched_visual_tokens": matched_vis_toks,
+                },
+            }
+            await _pace()
+
+            # Execute Dual-Channel Feedback in parallel: (1) Query Rewrite + R2 RAG, (2) Targeted Pixel Re-Inspection
+            rewritten, vis_recheck = await asyncio.gather(
+                self.arbitration_agent.rewrite_queries(ctx),
+                self.visual_agent.verify_targeted(ctx),
+            )
+            ctx.rewritten_queries = rewritten
+            ctx.workflow_trace.append(
+                WorkflowNodeTrace(
+                    node_id="query_rewrite",
+                    title="单轮跨模态反馈（补检改写 + 定向视觉复核）",
+                    status="feedback",
+                    round=2,
+                    latency_ms=vis_recheck.get("latency_ms", 20),
+                    summary=(
+                        f"改写 {len(rewritten)} 条补检 Query；视觉定向复核："
+                        f"{'发现确凿像素冲突' if vis_recheck.get('visual_verdict') == 'HARD_CONFLICT' else '像素基本兼容'}"
+                        f"（置信度 {int(float(vis_recheck.get('confidence', 0.7)) * 100)}%）"
+                    ),
+                )
+            )
+            yield {
+                "event": "node_start",
+                "data": {
+                    "node_id": "retrieval_agent",
+                    "title": f"{self.retrieval_agent.title}（第2轮·视觉侧补检）",
+                    "round": 2,
+                    "rewritten_queries": rewritten,
+                },
+            }
+            await _pace()
+            r2_log = await self.retrieval_agent.run_round(ctx, queries=rewritten, round_num=2)
+            r2_status = "completed" if (r2_log.valid_evidences or (r1_log and r1_log.valid_evidences)) else "warning"
+            ctx.workflow_trace.append(
+                WorkflowNodeTrace(
+                    node_id="retrieval_agent_r2",
+                    title=f"{self.retrieval_agent.title}（第2轮·视觉侧补检）",
+                    status=r2_status,  # type: ignore[arg-type]
+                    round=2,
+                    latency_ms=r2_log.latency_ms,
+                    summary=(
+                        f"视觉侧补检命中 {len(r2_log.valid_evidences)} 条外部档案（最高 {r2_log.max_similarity:.2f}）"
+                        if r2_log.valid_evidences
+                        else f"第 2 轮视觉补检未新增高于阈值 {r2_log.threshold:.2f} 的证据"
+                    ),
+                )
+            )
+            yield {
+                "event": "node_complete",
+                "data": {
+                    "node_id": "retrieval_agent",
+                    "title": self.retrieval_agent.title,
+                    "round": 2,
+                    "status": r2_status,
+                    "latency_ms": r2_log.latency_ms,
+                    "rewritten_queries": rewritten,
+                    "output": ctx.retrieval_output.model_dump() if ctx.retrieval_output else {},
+                },
+            }
+
+            # Round-2 Final Arbitration synthesizing Round-1 + Round-2 RAG + Targeted Visual Re-Inspection
+            yield {
+                "event": "node_start",
+                "data": {"node_id": "arbitration_agent", "title": f"{self.arbitration_agent.title}（终审）", "round": 2},
+            }
+            await _pace()
+            arb_out = await self.arbitration_agent.run(ctx)
+
         ctx.workflow_trace.append(
             WorkflowNodeTrace(
                 node_id="arbitration_agent",
                 title=self.arbitration_agent.title,
                 status="warning" if arb_out.insufficient_evidence else "completed",
-                round=len(ctx.retrieval_output.rounds) if ctx.retrieval_output else 1,
+                round=2 if need_r2 else 1,
                 latency_ms=arb_out.latency_ms,
                 summary=f"裁定：{arb_out.display_label_zh}（置信度 {int(arb_out.confidence * 100)}%）",
             )
@@ -246,7 +341,7 @@ class MultiAgentOrchestrator:
             "data": {
                 "node_id": "arbitration_agent",
                 "title": self.arbitration_agent.title,
-                "round": 1,
+                "round": 2 if need_r2 else 1,
                 "latency_ms": arb_out.latency_ms,
                 "output": arb_out.model_dump(),
             },

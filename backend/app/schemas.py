@@ -12,6 +12,9 @@ class VisualAgentOutput(BaseModel):
     time_weather_cues: str = Field("", description="时间、光照、季节与天气线索")
     location_cues: str = Field("", description="建筑风格、地标或地理环境线索")
     image_meta: dict[str, Any] = Field(default_factory=dict, description="图像尺寸与基础元数据")
+    targeted_visual_check: dict[str, Any] | None = Field(
+        default=None, description="第2轮反馈触发时的视觉定向像素复核结果"
+    )
     retry_count: int = Field(0, description="JSON格式约束自动重试次数(最多2次)")
     latency_ms: int = 0
 

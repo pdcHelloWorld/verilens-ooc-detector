@@ -137,14 +137,14 @@ def export_benchmark_markdown(run_id: str, db: Session = Depends(get_db)) -> Pla
         "",
         "## 一、主实验与消融实验对比表（论文第5章三线表素材）",
         "",
-        "| 评测方案 | 架构配置 | Accuracy (%) | Precision (%) | Recall (%) | Macro-F1 (%) | TP | TN | FP | FN | Hit@5 (%) | 证据不足 (%) |",
-        "| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
+        "| 评测方案 | 架构配置 | Accuracy (%) | Precision (%) | Recall (%) | Macro-F1 (%) | TP | TN | FP | FN | Hit@5 (%) | 补检触发 (%) | 证据不足 (%) |",
+        "| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
     ]
     for s in schemes:
         lines.append(
             f"| {s['name']} | {s['tag']} | **{s['accuracy']:.2f}** | {s['precision']:.2f} | {s['recall']:.2f} | "
             f"**{s['macro_f1']:.2f}** | {s.get('tp', '-')} | {s.get('tn', '-')} | {s.get('fp', '-')} | {s.get('fn', '-')} | "
-            f"{s['hit_at_5']:.1f} | {s['insufficient_ratio']:.1f} |"
+            f"{s['hit_at_5']:.1f} | {s.get('feedback_trigger_rate', 0.0):.1f} | {s['insufficient_ratio']:.1f} |"
         )
 
     lines.extend(["", "## 二、典型案例证据链对比", ""])

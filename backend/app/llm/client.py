@@ -129,7 +129,7 @@ class MLLMClient:
         image_path: str | Path | None = None,
         use_vision: bool = False,
         temperature: float = 0.1,
-        max_tokens: int = 3072,
+        max_tokens: int = 4096,
     ) -> tuple[dict[str, Any], int]:
         """
         Call MLLM and enforce JSON object output with generous token budget for thinking models.

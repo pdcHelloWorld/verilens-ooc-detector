@@ -32,4 +32,5 @@ class SharedContext:
     retrieval_output: RetrievalAgentOutput | None = None
     arbitration_output: ArbitrationOutput | None = None
     rewritten_queries: list[str] = field(default_factory=list)
+    targeted_visual_check: dict[str, Any] | None = None
     workflow_trace: list[WorkflowNodeTrace] = field(default_factory=list)

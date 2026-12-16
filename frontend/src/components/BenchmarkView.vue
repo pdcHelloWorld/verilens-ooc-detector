@@ -4,9 +4,9 @@
     <div class="panel">
       <div class="bm-toolbar">
         <div>
-          <h2 class="bm-title">NewsCLIPpings 对比评测与三组消融实验（V3.0 · 3K防泄漏知识库实测）</h2>
+          <h2 class="bm-title">NewsCLIPpings 对比评测与三组消融实验（V4.0 · 60条全量均衡实测）</h2>
           <p class="bm-sub">
-            全量基于官方 NewsCLIPpings 真图与 VisualNews 防同源泄漏训练集知识库，支持一键导出论文三线表
+            全量基于官方 NewsCLIPpings 真图与 VisualNews 防同源泄漏训练集知识库，支持双通道跨模态反馈消融与论文三线表一键导出
           </p>
         </div>
         <div class="bm-controls">
@@ -167,7 +167,7 @@
                   <th>Recall</th>
                   <th>Macro-F1</th>
                   <th>Hit@5</th>
-                  <th>证据不足占比</th>
+                  <th>补检触发</th>
                 </tr>
               </thead>
               <tbody>
@@ -181,7 +181,7 @@
                   <td class="mono">{{ sc.recall.toFixed(2) }}%</td>
                   <td class="mono"><strong>{{ sc.macro_f1.toFixed(2) }}%</strong></td>
                   <td class="mono">{{ sc.hit_at_5.toFixed(1) }}%</td>
-                  <td class="mono">{{ sc.insufficient_ratio.toFixed(1) }}%</td>
+                  <td class="mono">{{ (sc.feedback_trigger_rate || 0).toFixed(1) }}%</td>
                 </tr>
               </tbody>
             </table>
@@ -265,8 +265,8 @@ const selectedRunId = ref('')
 const running = ref(false)
 const runError = ref('')
 const runMode = ref('live_mllm')
-const runSamples = ref(20)
-const runThreshold = ref(0.22)
+const runSamples = ref(60)
+const runThreshold = ref(0.24)
 
 const activeRun = computed(() => runs.value.find((r) => r.id === selectedRunId.value) || runs.value[0] || null)
 const schemes = computed(() => activeRun.value?.metrics?.schemes || [])
@@ -281,7 +281,7 @@ async function loadRuns() {
     // Prefer displaying the latest live_mllm NewsCLIPpings run if available
     const liveRun = runs.value.find((r) => r.metrics?.evaluation_mode === 'live_mllm')
     selectedRunId.value = (liveRun || runs.value[0]).id
-    runThreshold.value = (liveRun || runs.value[0]).similarity_threshold || 0.22
+    runThreshold.value = (liveRun || runs.value[0]).similarity_threshold || 0.24
   }
 }
 

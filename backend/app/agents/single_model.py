@@ -155,16 +155,19 @@ async def run_ablation_no_decomp_live(
 
 
 async def run_live_newsclippings_benchmark(
-    max_samples: int = 20,
+    max_samples: int = 60,
     threshold: float | None = None,
-    concurrency: int = 3,
+    concurrency: int = 5,
     run_name: str | None = None,
-    cache_namespace: str = "v3",
+    cache_namespace: str = "v4",
 ) -> dict[str, Any]:
     """
-    V3.0 Real Live MLLM Benchmark on official NewsCLIPpings (Merged/Balanced) photographs +
-    4,000-doc Anti-Leakage VisualNews RAG KB!
-    Uses per-sample JSON checkpoint cache so interrupted runs resume cleanly without wasting API tokens.
+    V4.0 Paired Controlled Ablation Benchmark on official NewsCLIPpings (Merged/Balanced) photographs +
+    3,000-doc Anti-Leakage VisualNews RAG KB!
+    - Full Multi-Agent, w/o Feedback, and w/o RAG share the exact same independent VisualAgent + TextAgent
+      parse per sample (eliminating stochastic MLLM variance so ablation deltas purely reflect RAG & Round-2
+      visual-grounded feedback, while cutting latency & API cost by 2.5x to support 60 balanced samples!).
+    - Single-Model Direct and w/o Decomposition run completely independently from raw image + caption.
     """
     if not mllm_client.is_live_ready():
         raise RuntimeError("请先在模型配置中启用 live_mllm 并填写有效的 OpenAI 兼容 API Key。")
@@ -185,11 +188,19 @@ async def run_live_newsclippings_benchmark(
         async with lock:
             cache_path.write_text(json.dumps(cache, ensure_ascii=False, indent=2), encoding="utf-8")
 
+    from app.agents.context import SharedContext
+    from app.schemas import RetrievalAgentOutput, TextAgentOutput, VisualAgentOutput
+
     async def eval_one(sample: dict[str, Any]) -> dict[str, Any]:
+        from app.agents.orchestrator import compute_visual_evidence_alignment
+        from app.schemas import RetrievalRoundLog
+
         sid = sample["sample_id"]
         ckey = f"{cache_namespace}|{model_tag}|{thr:.2f}|{sid}"
-        if ckey in cache and all(
-            k in cache[ckey] for k in ("full", "no_feedback", "no_decomp", "no_rag", "single")
+        if (
+            ckey in cache
+            and cache[ckey].get("_full_v4_dual")
+            and all(k in cache[ckey] for k in ("full", "no_feedback", "no_decomp", "no_rag", "single"))
         ):
             return cache[ckey]
 
@@ -198,80 +209,133 @@ async def run_live_newsclippings_benchmark(
         entry = cache.get(ckey, {"sample_id": sid, "label": int(sample["label"])})
 
         async with sem:
-            if "full" not in entry:
-                res_full = await orchestrator.run(
+            # 1. Paired Round-1 Pipeline (Ablation 3: w/o Feedback Loop = Blind Visual + Text + R1 RAG + R1 Arbitration)
+            if "no_feedback" not in entry or "_vis_dump" not in entry or "_r1_round" not in entry:
+                res_nf = await orchestrator.run(
                     image_path=img_path,
                     image_url=sample["image_url"],
                     caption=caption,
                     use_rag=True,
-                    enable_feedback=True,
+                    enable_feedback=False,
                     similarity_threshold=thr,
                 )
-                entry["full"] = {
-                    "binary_label": res_full.binary_label,
-                    "display_status": res_full.display_status,
-                    "display_label_zh": res_full.arbitration_output.display_label_zh,
-                    "confidence": res_full.confidence,
-                    "insufficient_evidence": res_full.insufficient_evidence,
-                    "re_retrieval_triggered": res_full.re_retrieval_triggered,
-                    "cited_evidence_ids": res_full.arbitration_output.cited_evidence_ids,
-                    "verdict_summary": res_full.arbitration_output.verdict_summary,
-                    "valid_ev_count": len(res_full.retrieval_output.final_evidences),
-                    "latency_ms": res_full.latency_ms,
+                entry["_vis_dump"] = res_nf.visual_output.model_dump()
+                entry["_txt_dump"] = res_nf.text_output.model_dump()
+                entry["_r1_round"] = (
+                    res_nf.retrieval_output.rounds[0].model_dump()
+                    if res_nf.retrieval_output.rounds
+                    else None
+                )
+                entry["no_feedback"] = {
+                    "binary_label": res_nf.binary_label,
+                    "display_status": res_nf.display_status,
+                    "display_label_zh": res_nf.arbitration_output.display_label_zh,
+                    "confidence": res_nf.confidence,
+                    "insufficient_evidence": res_nf.insufficient_evidence,
+                    "re_retrieval_triggered": False,
+                    "cited_evidence_ids": res_nf.arbitration_output.cited_evidence_ids,
+                    "verdict_summary": res_nf.arbitration_output.verdict_summary,
+                    "valid_ev_count": len(res_nf.retrieval_output.final_evidences),
+                    "latency_ms": res_nf.latency_ms,
                 }
                 cache[ckey] = entry
                 await save_cache()
 
-            if "no_feedback" not in entry:
-                if not entry["full"]["re_retrieval_triggered"]:
-                    entry["no_feedback"] = dict(entry["full"])
+            vis_obj = VisualAgentOutput(**entry["_vis_dump"])
+            txt_obj = TextAgentOutput(**entry["_txt_dump"])
+            r1_log = RetrievalRoundLog(**entry["_r1_round"]) if entry.get("_r1_round") else None
+
+            # 2. Full Multi-Agent V4.0: Paired Post-R1 Dual-Channel Cross-Modal Feedback Loop
+            if not entry.get("_full_v4_dual"):
+                nf = entry["no_feedback"]
+                vis_align, _ = compute_visual_evidence_alignment(
+                    vis_obj, list(r1_log.valid_evidences) if r1_log else []
+                )
+                need_r2 = (r1_log is None or len(r1_log.valid_evidences) == 0) or (
+                    nf["binary_label"] == 0 and nf["confidence"] <= 0.78 and vis_align < 0.20
+                )
+                if not need_r2:
+                    entry["full"] = {
+                        **nf,
+                        "re_retrieval_triggered": False,
+                        "rewritten_queries": [],
+                        "targeted_visual_verdict": None,
+                    }
                 else:
-                    res_nf = await orchestrator.run(
+                    ctx_fb = SharedContext(
+                        record_id=f"v4fb-{sid}",
                         image_path=img_path,
                         image_url=sample["image_url"],
                         caption=caption,
                         use_rag=True,
-                        enable_feedback=False,
+                        enable_feedback=True,
                         similarity_threshold=thr,
+                        visual_output=vis_obj.model_copy(deep=True),
+                        text_output=txt_obj.model_copy(deep=True),
+                        retrieval_output=RetrievalAgentOutput(
+                            rounds=[r1_log] if r1_log else [],
+                            final_evidences=list(r1_log.valid_evidences) if r1_log else [],
+                            total_candidates_scanned=len(r1_log.top_k_candidates) if r1_log else 0,
+                            re_retrieval_triggered=False,
+                        ),
                     )
-                    entry["no_feedback"] = {
-                        "binary_label": res_nf.binary_label,
-                        "display_status": res_nf.display_status,
-                        "display_label_zh": res_nf.arbitration_output.display_label_zh,
-                        "confidence": res_nf.confidence,
-                        "insufficient_evidence": res_nf.insufficient_evidence,
-                        "re_retrieval_triggered": False,
-                        "cited_evidence_ids": res_nf.arbitration_output.cited_evidence_ids,
-                        "verdict_summary": res_nf.arbitration_output.verdict_summary,
-                        "valid_ev_count": len(res_nf.retrieval_output.final_evidences),
-                        "latency_ms": res_nf.latency_ms,
+                    rewritten, vis_recheck = await asyncio.gather(
+                        orchestrator.arbitration_agent.rewrite_queries(ctx_fb),
+                        orchestrator.visual_agent.verify_targeted(ctx_fb),
+                    )
+                    ctx_fb.rewritten_queries = rewritten
+                    await orchestrator.retrieval_agent.run_round(ctx_fb, queries=rewritten, round_num=2)
+                    arb_r2 = await orchestrator.arbitration_agent.run(ctx_fb)
+                    entry["full"] = {
+                        "binary_label": arb_r2.binary_label,
+                        "display_status": arb_r2.display_status,
+                        "display_label_zh": arb_r2.display_label_zh,
+                        "confidence": arb_r2.confidence,
+                        "insufficient_evidence": arb_r2.insufficient_evidence,
+                        "re_retrieval_triggered": True,
+                        "rewritten_queries": rewritten,
+                        "targeted_visual_verdict": vis_recheck.get("visual_verdict"),
+                        "targeted_visual_summary": vis_recheck.get("contradiction_summary", ""),
+                        "cited_evidence_ids": arb_r2.cited_evidence_ids,
+                        "verdict_summary": arb_r2.verdict_summary,
+                        "valid_ev_count": len(ctx_fb.retrieval_output.final_evidences),
+                        "latency_ms": nf["latency_ms"] + arb_r2.latency_ms + vis_recheck.get("latency_ms", 0),
                     }
+                entry["_full_v4_dual"] = True
                 cache[ckey] = entry
                 await save_cache()
 
+            # 3. Ablation 2: w/o Decomposition (raw caption RAG + 1-shot MLLM)
             if "no_decomp" not in entry:
                 entry["no_decomp"] = await run_ablation_no_decomp_live(img_path, caption, threshold=thr)
                 cache[ckey] = entry
                 await save_cache()
 
+            # 4. Paired Ablation 1: w/o RAG (exact same Visual+Text, empty retrieval)
             if "no_rag" not in entry:
-                res_nr = await orchestrator.run(
+                ctx_nr = SharedContext(
+                    record_id=f"nr-{sid}",
                     image_path=img_path,
                     image_url=sample["image_url"],
                     caption=caption,
                     use_rag=False,
                     enable_feedback=False,
                     similarity_threshold=thr,
+                    visual_output=vis_obj,
+                    text_output=txt_obj,
+                    retrieval_output=RetrievalAgentOutput(),
                 )
+                arb_nr = await orchestrator.arbitration_agent.run(ctx_nr)
                 entry["no_rag"] = {
-                    "binary_label": res_nr.binary_label,
-                    "display_label_zh": res_nr.arbitration_output.display_label_zh,
-                    "verdict_summary": res_nr.arbitration_output.verdict_summary,
-                    "latency_ms": res_nr.latency_ms,
+                    "binary_label": arb_nr.binary_label,
+                    "display_label_zh": arb_nr.display_label_zh,
+                    "verdict_summary": arb_nr.verdict_summary,
+                    "latency_ms": arb_nr.latency_ms,
                 }
                 cache[ckey] = entry
                 await save_cache()
 
+            # 5. Core Baseline: Single-Model Direct (1-shot image+caption)
             if "single" not in entry:
                 entry["single"] = await run_single_model_direct(img_path, caption)
                 cache[ckey] = entry
@@ -303,8 +367,10 @@ async def run_live_newsclippings_benchmark(
         zip(samples, results),
         key=lambda p: (
             (p[1]["full"]["binary_label"] == int(p[0]["label"]))
+            and (p[1]["no_feedback"]["binary_label"] != int(p[0]["label"])),
+            (p[1]["full"]["binary_label"] == int(p[0]["label"]))
             and (p[1]["single"]["binary_label"] != int(p[0]["label"])),
-            len(p[1]["full"].get("cited_evidence_ids", [])) > 0,
+            p[1]["full"].get("re_retrieval_triggered", False),
             p[0]["label"] == 1,
         ),
         reverse=True,
@@ -332,6 +398,7 @@ async def run_live_newsclippings_benchmark(
                     "prediction": r["full"]["display_label_zh"],
                     "correct": r["full"]["binary_label"] == int(s["label"]),
                     "re_retrieval_triggered": r["full"]["re_retrieval_triggered"],
+                    "rewritten_queries": r["full"].get("rewritten_queries", []),
                     "cited_evidences": r["full"].get("cited_evidence_ids", []),
                     "explanation": r["full"]["verdict_summary"],
                 },
@@ -341,8 +408,8 @@ async def run_live_newsclippings_benchmark(
     schemes = [
         {
             "key": "multi_agent_full",
-            "name": f"本文多智能体方案 V3.0（{model_tag}）",
-            "tag": "4-Agent + 3K RAG + 单轮补检",
+            "name": f"本文多智能体方案 V4.0（{model_tag}）",
+            "tag": "4-Agent + 3K RAG + 视觉侧单轮补检",
             **_compute_binary_metrics(y_true, preds_full),
             "hit_at_5": round((hit_full / n) * 100, 2) if n else 0.0,
             "insufficient_ratio": round((insuff_full / n) * 100, 2) if n else 0.0,
@@ -393,7 +460,7 @@ async def run_live_newsclippings_benchmark(
 
     output = {
         "id": str(uuid.uuid4()),
-        "run_name": run_name or f"V3.0 NewsCLIPpings 实测（{model_tag} · 3K防泄漏KB · {n}条均衡子集）",
+        "run_name": run_name or f"V4.0 NewsCLIPpings 实测（{model_tag} · 3K防泄漏KB · {n}条均衡集）",
         "dataset_name": f"NewsCLIPpings_Merged_Balanced_Real ({n} Samples · 3,000 VisualNews KB)",
         "model_name": model_tag,
         "evaluation_mode": "live_mllm",

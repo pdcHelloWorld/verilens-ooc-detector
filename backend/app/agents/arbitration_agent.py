@@ -8,31 +8,35 @@ from app.llm.client import mllm_client
 from app.llm.simulator import local_engine
 from app.schemas import ArbitrationOutput, DimensionVerdict, ReasoningStep
 
-REWRITE_SYSTEM_PROMPT = """你是图文失实检测系统的“仲裁 Agent（Query 改写子模块）”。
-首轮仅根据配文检索外部知识库时，未能命中高于阈值的有效证据（可能由于配文过于具体、含错位事件或偏门表述）。
-请结合【视觉理解 Agent 识别出的客观人物/场景/地标特征】与【配文中最核心的 2~3 个专有名词】，改写出 2 条更简洁聚焦核心实体与主题词的英文检索 Query，以便从 VisualNews 外部历史新闻库中召回背景佐证。
-严格返回 JSON：{"rewritten_queries": ["Query1", "Query2"]}"""
+REWRITE_SYSTEM_PROMPT = """你是图文失实检测系统的“仲裁 Agent（跨模态视觉侧补检 Query 改写模块）”。
+首轮仅根据“配文”检索的外部证据为空，或与“视觉理解 Agent 独立识别的画面内容”对齐度较低。
+你需要构造 2 条简洁精准的**英文**检索 Query，从 VisualNews 历史档案库中交叉核验图片真实出处与配文真伪：
+- **Query 1（客观视觉出处检索）**：严格基于画面中可确认的客观视觉线索（画面 OCR 文字、独特物体/杂志封面/标语/服装/车辆/场馆/国旗/明确动作，以及极其确信的著名公众人物），**切忌把视觉 Agent 对侧脸或模糊人脸的猜测性姓名当成既定事实写入 Query**。
+- **Query 2（跨模态联合核验检索）**：将【配文声称的核心主体/事件】与【画面客观场景/服饰/物品/动作】拼接，核验该人物/事件是否确实发生在画面所示情境中。
+严格返回纯 JSON：{"rewritten_queries": ["Visual-origin Query 1", "Cross-modal Check Query 2"]}"""
 
-ARBITRATION_SYSTEM_PROMPT = """你是图文失实检测系统的“仲裁 Agent”。你需要综合以下三方信息：
-1. 视觉理解 Agent 的客观画面解析（独立看图得出的人物外貌/身份线索、动作、场景、OCR 与环境）
-2. 文本抽取 Agent 的配文声明要素（声称的人物、机构、时间、地点与事件）
-3. 证据检索 Agent 从防同源泄漏 VisualNews 外部知识库召回的带编号背景档案（如 [VN_TR_12345]）
+ARBITRATION_SYSTEM_PROMPT = """你是图文失实检测系统的“仲裁 Agent（V4.0 双向证据反偏误裁决器）”。你需要综合以下输入：
+1. 视觉理解 Agent 的第1轮独立客观画面解析（未看配文时提取的人物性别/年龄/族裔/人数、服饰、动作、物品、场景、OCR）
+2. 文本抽取 Agent 的配文声明要素（声称人物、机构、时间、地点、具体事件）
+3. 证据检索 Agent 召回的外部 VisualNews 档案（严格区分 `evidence_role`）：
+   - `caption_side_round1`（第1轮·配文侧证据）：由配文检索而来，仅能证明“配文所述人物/事件在现实中存在”，**绝不能单独用来证明当前图片就是该事件！**
+   - `visual_side_round2`（第2轮·视觉侧补检证据）：由视觉线索与跨模态核验反查而来，用于核验图片本身的真实出处与历史背景。
+4. `targeted_visual_recheck`（可选，仅在第2轮反馈触发时提供）：由视觉理解 Agent 针对首轮疑点重看原图像素生成的定向复核报告（包含 `visual_verdict: HARD_CONFLICT | COMPATIBLE`、置信度与像素级发现）。
 
-重要背景说明（防泄漏 RAG 评测规范）：
-- 外部知识库经过严格防同源泄漏去重，因此**绝不会**包含待检图片本身或原配文的逐字拷贝，而是包含同一人物、机构、地点或相关历史事件的独立背景报道。
-- 请基于“背景档案佐证 + 客观视觉与配文逻辑交叉核验”综合裁决，**不要因为知识库里没有逐字一模一样的原新闻就机械判为“证据不足”！**
-
-裁决规则（严格执行）：
-1. **脱离语境失实（`display_status: "INCONSISTENT"`, `binary_label: 1`）**：
-   只要满足以下任一条件，必须果断判为失实：
-   - 画面中呈现的人物身份/外貌特征（如性别、年龄、肤色、发色、人数）、核心物体、动作或场景环境与配文声明存在明确矛盾；
-   - 或外部背景档案揭示配文中的人物、时间、地点、届次或事件语境与画面实际场景不符（张冠李戴 / 旧图新用 / 异地错位）。
-2. **图文一致（`display_status: "CONSISTENT"`, `binary_label: 0`）**：
-   当画面客观主体、人物特征、动作及场景环境与配文核心声明高度吻合、未见任何跨模态冲突，且召回的外部背景证据支持相关人物/机构/活动背景（或常识与视觉线索充分支持且无外部证伪）时，应明确判为 `CONSISTENT`，并在 `cited_evidence_ids` 中绑定相关佐证档案编号。
-3. **证据不足待核（`display_status: "INSUFFICIENT_EVIDENCE"`, `binary_label: 0`, `insufficient_evidence: true`）**：
-   **仅当**经过两轮检索后外部有效证据完全为空（`retrieved_evidences` 为空数组），**且**画面本身缺乏足够可辨识的人物/地标/动作线索以至于无法从图文逻辑确认一致性或冲突时，才切换保守模式标记 `INSUFFICIENT_EVIDENCE`。
-4. **证据编号绑定规范**：
-   `cited_evidence_ids` 中只能填写本次输入 `retrieved_evidences` 里真实存在的 `evidence_id`，严禁编造编号。
+【V4.0 精准裁决准则（兼顾反确认偏误、像素级复核与低误报）】：
+1. **反确认偏误铁律**：脱离语境（Out-of-Context）失实新闻常使用完全真实的配文搭配另一场合的历史照片。绝不能因为第1轮配文侧证据证明“配文人物/事件确有其事”就直接判为图文一致！必须逐项核验画面客观事实与配文是否真正吻合。
+2. **明确客观矛盾 → 果断判定 `INCONSISTENT`（`binary_label: 1`）**：
+   只要存在以下**至少一项确凿矛盾**，即判为 `INCONSISTENT`：
+   - 人物基本客观属性不符（人数、性别、族裔、明显年龄段与配文人物矛盾，或合影对象明显不对）；
+   - 核心动作/手中物品/核心事件明显不符（如配文称演讲、签字、比赛、抗议、持有某物，画面却是完全不同的活动或物件）；
+   - 场景/场馆/室内外环境/画面 OCR 文字、标语、队服、封面与配文明显冲突；
+   - 第2轮视觉侧补检证据提供了反证，表明画面实际属于另一事件、另一时间或另一地点；
+   - **第2轮定向像素复核（`targeted_visual_recheck`）给出了 `HARD_CONFLICT` 且指出了具体确凿的像素级事实矛盾**（如著名人物/角色/族裔明显不对、标志性城市天际线/白宫等场馆明显不对、昼夜或制服明显矛盾）且置信度 ≥ 0.78，应充分采信并判为 `INCONSISTENT`！
+3. **防止“盲识人脸猜测”与“比喻过度解读”导致误报（极重要！）**：
+   - 第1轮中视觉 Agent 故意看不到配文，若仅在首轮对侧脸/远景盲猜了相似姓名，但人物客观属性、服饰、动作、场景均兼容且未出现像素级硬矛盾，切忌误判为 `INCONSISTENT`；
+   - 若 `targeted_visual_recheck` 给出 `COMPATIBLE`，或配文仅包含未入镜的背景前因/比喻修辞/无法单凭照片证伪的具体年份，而主体人物与核心场景均吻合，应判为 `CONSISTENT`（`binary_label: 0`）！
+4. **证据不足待核（`INSUFFICIENT_EVIDENCE`）**：仅当两轮有效证据均为空 **且** 画面本身极其模糊/缺乏可辨识主体与场景线索时才使用。
+5. **证据编号绑定**：`cited_evidence_ids` 仅可填写输入 `retrieved_evidences` 中真实存在的 `evidence_id`。
 
 请严格返回以下纯 JSON 结构（不要输出多余解释）：
 {
@@ -41,7 +45,7 @@ ARBITRATION_SYSTEM_PROMPT = """你是图文失实检测系统的“仲裁 Agent�
   "binary_label": 0 或 1,
   "confidence": 0.0~1.0之间的浮点数,
   "insufficient_evidence": true 或 false,
-  "verdict_summary": "一句清晰精准的中文总结核心判定、三维度比对结论及引用证据编号",
+  "verdict_summary": "一句清晰精准的中文总结核心判定、关键视觉/证据依据及引用证据编号",
   "dimensions": [
     {"dimension": "subject", "label": "主体一致性", "status": "MATCH|CONFLICT|UNCERTAIN", "explanation": "...", "cited_evidence_ids": []},
     {"dimension": "spatiotemporal", "label": "时空一致性", "status": "MATCH|CONFLICT|UNCERTAIN", "explanation": "...", "cited_evidence_ids": []},
@@ -52,7 +56,7 @@ ARBITRATION_SYSTEM_PROMPT = """你是图文失实检测系统的“仲裁 Agent�
     {"step_index": 2, "title": "...", "detail": "...", "cited_evidence_ids": []}
   ],
   "cited_evidence_ids": [],
-  "conservative_mode_note": "仅当 display_status 为 INSUFFICIENT_EVIDENCE 或无外部有效证据时说明，否则为空字符串"
+  "conservative_mode_note": "仅当 display_status 为 INSUFFICIENT_EVIDENCE 时说明，否则为空字符串"
 }"""
 
 
@@ -65,8 +69,10 @@ class ArbitrationAgent:
         if mllm_client.is_live_ready() and not ctx.visual_override:
             user_prompt = json.dumps(
                 {
-                    "visual": ctx.visual_output.model_dump(exclude={"image_meta", "latency_ms", "retry_count"}),
-                    "text": ctx.text_output.model_dump(exclude={"latency_ms", "retry_count"}),
+                    "visual_independent_analysis": ctx.visual_output.model_dump(
+                        exclude={"image_meta", "latency_ms", "retry_count", "targeted_visual_check"}
+                    ),
+                    "caption_reference_entities": ctx.text_output.subject_entities[:4],
                 },
                 ensure_ascii=False,
             )
@@ -93,14 +99,16 @@ class ArbitrationAgent:
         if mllm_client.is_live_ready() and not ctx.visual_override:
             payload = {
                 "caption": ctx.caption,
-                "visual_analysis": ctx.visual_output.model_dump(exclude={"image_meta", "latency_ms", "retry_count"}),
+                "visual_analysis": ctx.visual_output.model_dump(
+                    exclude={"image_meta", "latency_ms", "retry_count", "targeted_visual_check"}
+                ),
                 "text_extraction": ctx.text_output.model_dump(exclude={"latency_ms", "retry_count"}),
                 "retrieved_evidences": [
                     {
                         "evidence_id": e.evidence_id,
+                        "evidence_role": "visual_side_round2" if e.round_found > 1 else "caption_side_round1",
                         "title": e.title,
                         "content": e.content,
-                        "publish_date": e.publish_date,
                         "location": e.location,
                         "source_outlet": e.source_outlet,
                         "similarity_score": e.similarity_score,
@@ -111,6 +119,8 @@ class ArbitrationAgent:
                 "re_retrieval_triggered": re_triggered,
                 "rewritten_queries": ctx.rewritten_queries,
             }
+            if ctx.targeted_visual_check is not None:
+                payload["targeted_visual_recheck"] = ctx.targeted_visual_check
             parsed, _ = await mllm_client.chat_json(
                 system_prompt=ARBITRATION_SYSTEM_PROMPT,
                 user_prompt=json.dumps(payload, ensure_ascii=False),
@@ -193,7 +203,6 @@ def _parse_live_arbitration(
             )
         )
 
-    # Guardrail: if valid external evidences WERE found and verdict is CONSISTENT/INCONSISTENT, insufficient_evidence is False
     has_ev = len(valid_evidence_ids) > 0
     insuff = bool(parsed.get("insufficient_evidence", not has_ev))
     if status in ("CONSISTENT", "INCONSISTENT") and has_ev:

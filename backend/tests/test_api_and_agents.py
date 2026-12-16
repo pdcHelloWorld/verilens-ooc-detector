@@ -12,7 +12,7 @@ def test_health_and_pure_visualnews_anti_leakage():
         assert r.status_code == 200
         body = r.json()
         assert body["status"] == "ok"
-        assert body["version"] == "3.0.0"
+        assert body["version"] == "4.0.0"
         assert body["kb_articles"] >= 3000
         assert body["faiss_dim"] > 0
 
@@ -133,3 +133,37 @@ def test_knowledge_crud_and_benchmark_export():
         exp = client.get(f"/api/v1/benchmark/export/{runs[0]['id']}")
         assert exp.status_code == 200
         assert "Macro-F1" in exp.text
+
+
+def test_v4_visual_evidence_alignment_gate():
+    from app.agents.orchestrator import compute_visual_evidence_alignment
+    from app.schemas import RetrievedEvidence, VisualAgentOutput
+
+    ev = [
+        RetrievedEvidence(
+            evidence_id="VN_TR_1",
+            title="Manhattan skyline photographed from Brooklyn Bridge Park",
+            content="New York Manhattan dusk skyline over East River",
+            similarity_score=0.62,
+            passed_threshold=True,
+        )
+    ]
+    # Pure Chinese visual description with no verified English landmark/OCR overlap -> 0.0 (triggers Round-2)
+    vis_cn = VisualAgentOutput(
+        summary="夜晚滨水城市天际线，中央矗立蓝色灯光尖塔，深黑色夜空。",
+        entities=["蓝色灯光高塔", "滨水建筑群"],
+        scene="城市夜景",
+    )
+    score_cn, matched_cn = compute_visual_evidence_alignment(vis_cn, ev)
+    assert score_cn == 0.0
+    assert matched_cn == []
+
+    # Visual output explicitly recognizing Manhattan / Brooklyn -> high alignment
+    vis_aligned = VisualAgentOutput(
+        summary="Manhattan skyline seen from Brooklyn Bridge Park",
+        entities=["Manhattan", "Brooklyn"],
+        scene="New York dusk",
+    )
+    score_ok, matched_ok = compute_visual_evidence_alignment(vis_aligned, ev)
+    assert score_ok >= 0.5
+    assert "manhattan" in matched_ok
