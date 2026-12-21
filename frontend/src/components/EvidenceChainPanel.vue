@@ -25,7 +25,7 @@
         <p>正在依次执行视觉解析、文本要素抽取、FAISS 外部证据检索与三维度交叉仲裁。</p>
       </div>
 
-      <div v-else-if="result" class="chain-content">
+      <div v-else-if="result" class="chain-content animate-fade-up">
         <!-- Verdict Banner -->
         <div class="verdict-card" :class="verdictClass">
           <div class="verdict-top">
@@ -43,6 +43,14 @@
               <div class="conf-label">综合置信度</div>
             </div>
           </div>
+
+          <div class="conf-meter-track">
+            <div
+              class="conf-meter-fill"
+              :style="{ width: `${Math.min(100, Math.max(4, Math.round((arb.confidence || 0) * 100)))}%` }"
+            ></div>
+          </div>
+
           <p class="verdict-summary">{{ arb.verdict_summary }}</p>
 
           <div v-if="arb.conservative_mode_note" class="conservative-note">
@@ -130,7 +138,13 @@
                     第{{ ev.round_found }}轮召回
                   </span>
                 </div>
-                <span class="ev-sim mono">余弦相似度 {{ ev.similarity_score.toFixed(3) }}</span>
+                <span class="ev-sim mono">相似度 {{ ev.similarity_score.toFixed(3) }}</span>
+              </div>
+              <div class="ev-sim-bar">
+                <div
+                  class="ev-sim-fill"
+                  :style="{ width: `${Math.min(100, Math.max(8, Math.round(ev.similarity_score * 100)))}%` }"
+                ></div>
               </div>
               <h4 class="ev-title">{{ ev.title }}</h4>
               <p class="ev-content">{{ ev.content }}</p>
@@ -207,6 +221,14 @@ function focusEvidence(cid) {
 </script>
 
 <style scoped>
+@media (min-width: 1241px) {
+  .evidence-panel {
+    position: sticky;
+    top: 76px;
+    max-height: calc(100vh - 96px);
+  }
+}
+
 .empty-state {
   text-align: center;
   padding: 56px 18px;
@@ -331,6 +353,32 @@ function focusEvidence(cid) {
   color: var(--text-muted);
 }
 
+.conf-meter-track {
+  margin-top: 10px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.08);
+  overflow: hidden;
+}
+
+.conf-meter-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.55s var(--ease-out);
+}
+
+.verdict-ok .conf-meter-fill {
+  background: var(--ok);
+}
+
+.verdict-danger .conf-meter-fill {
+  background: var(--danger);
+}
+
+.verdict-warn .conf-meter-fill {
+  background: var(--warn);
+}
+
 .verdict-summary {
   margin: 10px 0 0;
   font-size: 12.5px;
@@ -375,6 +423,13 @@ function focusEvidence(cid) {
   border-radius: 10px;
   padding: 10px 12px;
   background: #fcfcfd;
+  transition: border-color 0.18s ease, transform 0.18s var(--ease-out), box-shadow 0.18s ease;
+}
+
+.dim-card:hover {
+  border-color: var(--border-medium);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-xs);
 }
 
 .dim-head {
@@ -413,13 +468,14 @@ function focusEvidence(cid) {
   padding: 1px 6px;
   border-radius: 5px;
   cursor: pointer;
-  transition: all 0.14s ease;
+  transition: all 0.15s var(--ease-out);
 }
 
 .cite-pill:hover,
 .cite-pill.active {
   background: var(--accent);
   color: #ffffff;
+  transform: translateY(-1px);
 }
 
 .step-list {
@@ -499,12 +555,18 @@ function focusEvidence(cid) {
   border-radius: 10px;
   padding: 11px 12px;
   background: var(--bg-surface);
-  transition: all 0.2s ease;
+  transition: border-color 0.2s ease, transform 0.2s var(--ease-out), box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.ev-card:hover {
+  border-color: var(--border-medium);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-sm);
 }
 
 .ev-card.highlighted {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14), var(--shadow-sm);
   background: #fafcff;
 }
 
@@ -513,7 +575,7 @@ function focusEvidence(cid) {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 6px;
+  margin-bottom: 5px;
 }
 
 .ev-id-group {
@@ -526,6 +588,21 @@ function focusEvidence(cid) {
   font-size: 11px;
   font-weight: 600;
   color: var(--ok);
+}
+
+.ev-sim-bar {
+  height: 3px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  overflow: hidden;
+  margin-bottom: 7px;
+}
+
+.ev-sim-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #10b981 0%, #2563eb 100%);
+  transition: width 0.5s var(--ease-out);
 }
 
 .ev-title {

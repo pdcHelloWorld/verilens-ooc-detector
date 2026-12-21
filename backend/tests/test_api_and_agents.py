@@ -12,7 +12,7 @@ def test_health_and_pure_visualnews_anti_leakage():
         assert r.status_code == 200
         body = r.json()
         assert body["status"] == "ok"
-        assert body["version"] == "4.1.0"
+        assert body["version"] == "4.2.0"
         assert body["kb_articles"] >= 3000
         assert body["faiss_dim"] > 0
 
@@ -34,6 +34,10 @@ def test_pure_newsclippings_samples_and_compare():
             assert len(samples) == 8
             assert all(s["id"].startswith("NC_TEST_") for s in samples)
             assert all(s["image_url"].startswith("/static/newsclippings/") for s in samples)
+
+            all_assets = client.get("/api/v1/samples?limit=60").json()
+            assert len(all_assets) == 60
+            assert all(a["image_file"] and a["caption"] for a in all_assets)
 
             # Test detection on NC_TEST_003 (George W Bush baseball) -> should retrieve real VisualNews records
             s_bush = next(s for s in samples if s["id"] == "NC_TEST_003")

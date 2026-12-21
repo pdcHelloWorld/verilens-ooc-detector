@@ -8,7 +8,7 @@
         </div>
         <div class="brand-text">
           <h1>VeriLens 图文失实检测系统</h1>
-          <span>基于多智能体协作与防泄漏 RAG 证据链 · V4.1</span>
+          <span>基于多智能体协作与防泄漏 RAG 证据链 · V4.2</span>
         </div>
       </div>
 
@@ -45,18 +45,22 @@
 
     <!-- Active View -->
     <main class="main-workspace">
-      <DetectionWorkspace
-        v-show="activeTab === 'workspace'"
-        :replay-record="replayRecord"
-        @detection-complete="handleDetectionComplete"
-      />
-      <KnowledgeBaseView v-if="activeTab === 'knowledge'" />
-      <BenchmarkView v-if="activeTab === 'benchmark'" />
-      <HistoryView
-        v-if="activeTab === 'history'"
-        ref="historyRef"
-        @replay-record="handleReplayRecord"
-      />
+      <div v-show="activeTab === 'workspace'" class="animate-fade-up">
+        <DetectionWorkspace
+          :replay-record="replayRecord"
+          @detection-complete="handleDetectionComplete"
+        />
+      </div>
+      <transition name="view-fade" mode="out-in">
+        <KnowledgeBaseView v-if="activeTab === 'knowledge'" key="knowledge" />
+        <BenchmarkView v-else-if="activeTab === 'benchmark'" key="benchmark" />
+        <HistoryView
+          v-else-if="activeTab === 'history'"
+          key="history"
+          ref="historyRef"
+          @replay-record="handleReplayRecord"
+        />
+      </transition>
     </main>
 
     <!-- Custom OpenAI-compatible API & RAG Config Modal -->

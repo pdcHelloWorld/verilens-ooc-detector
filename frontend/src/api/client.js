@@ -16,8 +16,8 @@ async function request(path, options = {}) {
 }
 
 export const api = {
-  getSamples() {
-    return request('/samples')
+  getSamples(limit = 60) {
+    return request(`/samples?limit=${encodeURIComponent(limit)}`)
   },
 
   /**

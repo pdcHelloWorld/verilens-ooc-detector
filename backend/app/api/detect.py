@@ -76,18 +76,20 @@ def _persist_detection(db: Session, resp: DetectionResponse, image_hash: str) ->
 
 
 @router.get("/samples")
-def get_demo_samples() -> list[dict[str, Any]]:
+def get_demo_samples(limit: int = 8) -> list[dict[str, Any]]:
     """
-    Return 8 authentic official NewsCLIPpings (Merged/Balanced) showcase cases (4 OOC + 4 Pristine)
-    spanning Guardian, Washington Post, USA Today, and BBC press photos.
+    Return authentic official NewsCLIPpings (Merged/Balanced) preset cases.
+    Defaults to 8 curated showcase cases (4 OOC + 4 Pristine) for compact consumers,
+    and supports limit=60 to serve the full 60-sample drag-and-drop asset library.
     """
     nc_path = DATA_DIR / "newsclippings_eval_subset.json"
     if not nc_path.exists():
         return []
     nc_items = json.loads(nc_path.read_text(encoding="utf-8"))
     by_id = {x["sample_id"]: x for x in nc_items}
+    safe_limit = max(1, min(int(limit), len(nc_items)))
 
-    # Showcase diverse high-signal cases including Obama/Netanyahu, Kaya Henderson, Spelling Bee, Elissa Silverman, George W. Bush
+    # Prioritize diverse high-signal showcase cases at the front of the list
     preferred_ids = [
         "NC_TEST_004",  # OOC: Obama & Netanyahu (Guardian)
         "NC_TEST_016",  # OOC: Kaya Henderson DC Schools (Washington Post)
@@ -98,24 +100,25 @@ def get_demo_samples() -> list[dict[str, Any]]:
         "NC_TEST_005",  # Pristine: Anton Yelchin & Felicity Jones (Washington Post)
         "NC_TEST_007",  # Pristine: Real VisualNews press case
     ]
-    picked = [by_id[sid] for sid in preferred_ids if sid in by_id]
-    if len(picked) < 8:
+    picked = [by_id[sid] for sid in preferred_ids if sid in by_id][:safe_limit]
+    if len(picked) < safe_limit:
         used = {x["sample_id"] for x in picked}
         for x in nc_items:
             if x["sample_id"] not in used:
                 picked.append(x)
                 used.add(x["sample_id"])
-            if len(picked) >= 8:
+            if len(picked) >= safe_limit:
                 break
 
     result: list[dict[str, Any]] = []
     for nc in picked:
         is_ooc = nc["label"] == 1
-        short_cap = nc["caption"][:44] + ("..." if len(nc["caption"]) > 44 else "")
+        short_cap = nc["caption"][:48] + ("..." if len(nc["caption"]) > 48 else "")
         result.append(
             {
                 "id": nc["sample_id"],
                 "title": f"{nc['sample_id']} · {nc['source'].upper()} · {short_cap}",
+                "short_caption": short_cap,
                 "source": nc["source"].upper(),
                 "topic": nc.get("topic", "news"),
                 "tag": "OOC 失实" if is_ooc else "图文一致",

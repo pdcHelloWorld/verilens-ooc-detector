@@ -1,208 +1,380 @@
 <template>
   <div class="workspace-root">
-    <!-- Optional Side-by-Side Single-Model vs Multi-Agent Comparison Strip (V2.0 Defense Showcase) -->
-    <div v-if="compareResult" class="compare-banner panel">
-      <div class="panel-header">
-        <h3 class="panel-title">
-          <GitCompare :size="16" />
-          <span>同屏对照：同基座单模型直判 vs 本文四类多智能体协同</span>
-        </h3>
-        <button type="button" class="btn btn-sm" @click="compareResult = null">关闭对比栏</button>
-      </div>
-      <div class="compare-grid">
-        <!-- Single Model Card -->
-        <div class="cmp-col cmp-single">
-          <div class="cmp-col-head">
-            <span class="cmp-col-title">基线：同基座单模型直判（Single-Model Direct）</span>
-            <span class="badge" :class="statusBadge(compareResult.single_model.display_status)">
-              {{ compareResult.single_model.display_label_zh }}
-            </span>
-          </div>
-          <div class="cmp-meta mono">
-            置信度 {{ Math.round((compareResult.single_model.confidence || 0) * 100) }}% ·
-            耗时 {{ compareResult.single_model.latency_ms }}ms ·
-            外部证据：无（黑盒直判）
-          </div>
-          <p class="cmp-text">{{ compareResult.single_model.explanation }}</p>
+    <!-- Optional Side-by-Side Single-Model vs Multi-Agent Comparison Strip -->
+    <transition name="view-fade">
+      <div v-if="compareResult" class="compare-banner panel">
+        <div class="panel-header">
+          <h3 class="panel-title">
+            <GitCompare :size="16" />
+            <span>同屏对照：同基座单模型直判 vs 本文四类多智能体协同</span>
+          </h3>
+          <button type="button" class="btn btn-sm" @click="compareResult = null">关闭对比栏</button>
         </div>
-
-        <!-- Multi-Agent Card -->
-        <div class="cmp-col cmp-multi">
-          <div class="cmp-col-head">
-            <span class="cmp-col-title">本文方案：四类多智能体 + 防泄漏 RAG 证据链</span>
-            <div class="cmp-badge-group">
-              <span v-if="compareResult.multi_agent.re_retrieval_triggered" class="badge badge-warn">触发单轮补检</span>
-              <span class="badge" :class="statusBadge(compareResult.multi_agent.display_status)">
-                {{ compareResult.multi_agent.arbitration_output.display_label_zh }}
+        <div class="compare-grid">
+          <div class="cmp-col cmp-single">
+            <div class="cmp-col-head">
+              <span class="cmp-col-title">基线：同基座单模型直判（Single-Model Direct）</span>
+              <span class="badge" :class="statusBadge(compareResult.single_model.display_status)">
+                {{ compareResult.single_model.display_label_zh }}
               </span>
             </div>
+            <div class="cmp-meta mono">
+              置信度 {{ Math.round((compareResult.single_model.confidence || 0) * 100) }}% · 耗时
+              {{ compareResult.single_model.latency_ms }}ms · 外部证据：无（黑盒直判）
+            </div>
+            <p class="cmp-text">{{ compareResult.single_model.explanation }}</p>
           </div>
-          <div class="cmp-meta mono">
-            置信度 {{ Math.round((compareResult.multi_agent.confidence || 0) * 100) }}% ·
-            耗时 {{ compareResult.multi_agent.latency_ms }}ms ·
-            检索 {{ compareResult.multi_agent.retrieval_rounds }} 轮 ·
-            引用证据：{{
-              compareResult.multi_agent.arbitration_output.cited_evidence_ids?.length
-                ? compareResult.multi_agent.arbitration_output.cited_evidence_ids.map((x) => `[${x}]`).join(' ')
-                : '保守模式（无外部直接命中）'
-            }}
+
+          <div class="cmp-col cmp-multi">
+            <div class="cmp-col-head">
+              <span class="cmp-col-title">本文方案：四类多智能体 + 防泄漏 RAG 证据链</span>
+              <div class="cmp-badge-group">
+                <span v-if="compareResult.multi_agent.re_retrieval_triggered" class="badge badge-warn">
+                  触发双通道补检
+                </span>
+                <span class="badge" :class="statusBadge(compareResult.multi_agent.display_status)">
+                  {{ compareResult.multi_agent.arbitration_output.display_label_zh }}
+                </span>
+              </div>
+            </div>
+            <div class="cmp-meta mono">
+              置信度 {{ Math.round((compareResult.multi_agent.confidence || 0) * 100) }}% · 耗时
+              {{ compareResult.multi_agent.latency_ms }}ms · 检索 {{ compareResult.multi_agent.retrieval_rounds }} 轮 ·
+              引用证据：{{
+                compareResult.multi_agent.arbitration_output.cited_evidence_ids?.length
+                  ? compareResult.multi_agent.arbitration_output.cited_evidence_ids.map((x) => `[${x}]`).join(' ')
+                  : '保守模式（无外部直接命中）'
+              }}
+            </div>
+            <p class="cmp-text">{{ compareResult.multi_agent.arbitration_output.verdict_summary }}</p>
           </div>
-          <p class="cmp-text">{{ compareResult.multi_agent.arbitration_output.verdict_summary }}</p>
         </div>
       </div>
-    </div>
+    </transition>
 
     <div class="studio-grid">
-      <!-- Left Panel: Submission & Curated Demo Samples -->
-      <div class="panel">
+      <!-- Left Panel: Preset Test-Set Asset Library (Draggable Images & Texts + Custom Upload) -->
+      <aside class="panel asset-library-panel">
         <div class="panel-header">
           <h2 class="panel-title">
-            <UploadCloud :size="16" />
-            <span>图文送检台</span>
+            <Layers :size="16" />
+            <span>测试集素材库</span>
           </h2>
-          <button type="button" class="btn btn-sm" @click="resetForm" :disabled="isRunning">
-            <RotateCcw :size="12" />
-            重置
-          </button>
+          <div class="lib-head-actions">
+            <button
+              id="btn-shuffle-mix"
+              type="button"
+              class="btn btn-xs"
+              title="从 60 条测试集中随机抽取不同样本的图片与配文进行跨样本混搭"
+              :disabled="isRunning || samples.length < 2"
+              @click="shuffleCrossPair"
+            >
+              <Shuffle :size="12" />
+              随机混搭
+            </button>
+            <button
+              type="button"
+              class="btn btn-xs"
+              title="清空已载入的图像与配文"
+              :disabled="isRunning"
+              @click="resetForm"
+            >
+              <RotateCcw :size="12" />
+              清空
+            </button>
+          </div>
         </div>
 
-        <div class="panel-body submit-body">
-          <!-- Drag-and-drop Image Dropzone -->
-          <div>
-            <label class="field-label">待核验图片（支持拖拽 / 点击上传）</label>
-            <div
-              class="dropzone"
-              :class="{ dragging: isDragging, 'has-img': !!previewUrl }"
-              @dragover.prevent="isDragging = true"
-              @dragleave.prevent="isDragging = false"
-              @drop.prevent="handleDrop"
-              @click="fileInput?.click()"
+        <div class="lib-body">
+          <!-- Library Mode Segmented Control -->
+          <div class="lib-tabs" role="tablist">
+            <button
+              id="tab-asset-images"
+              type="button"
+              role="tab"
+              class="lib-tab"
+              :class="{ active: libraryTab === 'images' }"
+              @click="libraryTab = 'images'"
             >
-              <input
-                ref="fileInput"
-                type="file"
-                accept="image/*"
-                hidden
-                @change="handleFileSelect"
-              />
-              <img v-if="previewUrl" :src="previewUrl" alt="待检图片预览" class="preview-img" />
-              <div v-else class="dropzone-placeholder">
-                <ImagePlus :size="24" />
-                <span>拖拽图片到此处，或点击上传</span>
-                <small>支持 JPG / PNG / WebP · 或直接选用下方演示样例</small>
+              <ImageIcon :size="13" />
+              <span>图片库</span>
+            </button>
+            <button
+              id="tab-asset-texts"
+              type="button"
+              role="tab"
+              class="lib-tab"
+              :class="{ active: libraryTab === 'texts' }"
+              @click="libraryTab = 'texts'"
+            >
+              <FileText :size="13" />
+              <span>文本库</span>
+            </button>
+            <button
+              id="tab-asset-pairs"
+              type="button"
+              role="tab"
+              class="lib-tab"
+              :class="{ active: libraryTab === 'pairs' }"
+              @click="libraryTab = 'pairs'"
+            >
+              <Link2 :size="13" />
+              <span>成对</span>
+            </button>
+            <button
+              id="tab-asset-custom"
+              type="button"
+              role="tab"
+              class="lib-tab"
+              :class="{ active: libraryTab === 'custom' }"
+              @click="libraryTab = 'custom'"
+            >
+              <UploadCloud :size="13" />
+              <span>自定义</span>
+            </button>
+          </div>
+
+          <!-- Preset Dataset Filter Bar -->
+          <template v-if="libraryTab !== 'custom'">
+            <div class="drag-tip-bar">
+              <GripVertical :size="13" />
+              <span v-if="libraryTab === 'images'">
+                拖拽任意图片投入 <strong>1. 视觉理解 Agent</strong>（或点击快速载入）
+              </span>
+              <span v-else-if="libraryTab === 'texts'">
+                拖拽任意配文投入 <strong>2. 文本抽取 Agent</strong>（或点击快速载入）
+              </span>
+              <span v-else>
+                拖拽或点击官方 <strong>NewsCLIPpings</strong> 样例同步载入图文
+              </span>
+            </div>
+
+            <div class="filter-bar">
+              <div class="search-wrap">
+                <Search :size="13" class="search-ico" />
+                <input
+                  v-model="searchKeyword"
+                  type="text"
+                  class="input filter-input"
+                  placeholder="筛选 ID / 媒体 / 关键词..."
+                />
               </div>
-              <div v-if="previewUrl" class="img-overlay-hint">点击更换图片</div>
+              <div class="cat-pills">
+                <button
+                  type="button"
+                  class="cat-pill"
+                  :class="{ active: sampleFilter === 'all' }"
+                  @click="sampleFilter = 'all'"
+                >
+                  全部 {{ samples.length }}
+                </button>
+                <button
+                  type="button"
+                  class="cat-pill"
+                  :class="{ active: sampleFilter === 'ooc' }"
+                  @click="sampleFilter = 'ooc'"
+                >
+                  OOC {{ oocCount }}
+                </button>
+                <button
+                  type="button"
+                  class="cat-pill"
+                  :class="{ active: sampleFilter === 'pristine' }"
+                  @click="sampleFilter = 'pristine'"
+                >
+                  一致 {{ pristineCount }}
+                </button>
+              </div>
             </div>
-          </div>
+          </template>
 
-          <!-- Caption Textarea -->
-          <div>
-            <label class="field-label" for="caption-input">待检新闻配文 / 社交文案</label>
-            <textarea
-              id="caption-input"
-              v-model="caption"
-              class="textarea"
-              rows="4"
-              placeholder="请输入需要核查的图文配文内容，支持中文新闻或英文 NewsCLIPpings 配文..."
-            ></textarea>
-          </div>
-
-          <!-- Quick Options -->
-          <div class="option-row">
-            <label class="switch-label">
-              <input type="checkbox" v-model="enableFeedback" />
-              <span>启用单轮补检反馈（Query 改写）</span>
-            </label>
-          </div>
-
-          <div v-if="errorMsg" class="error-box">{{ errorMsg }}</div>
-
-          <div class="action-btns">
-            <button
-              id="btn-start-detect"
-              type="button"
-              class="btn btn-primary submit-btn"
-              :disabled="isRunning || !canSubmit"
-              @click="startDetection"
-            >
-              <Play v-if="!isRunning || compareLoading" :size="15" />
-              <Loader2 v-else :size="15" class="spin" />
-              <span>{{ isRunning && !compareLoading ? '多智能体核查中...' : '启动多智能体检测' }}</span>
-            </button>
-
-            <button
-              id="btn-start-compare"
-              type="button"
-              class="btn submit-btn"
-              :disabled="isRunning || !canSubmit"
-              @click="startSideBySideCompare"
-            >
-              <GitCompare v-if="!compareLoading" :size="14" />
-              <Loader2 v-else :size="14" class="spin" />
-              <span>{{ compareLoading ? '正在同屏对比单模型与多智能体...' : '同屏对比：单模型直判 vs 多智能体' }}</span>
-            </button>
-          </div>
-
-          <!-- Official NewsCLIPpings Showcase Samples -->
-          <div class="samples-section">
-            <div class="sample-tabs">
-              <button
-                type="button"
-                class="sample-tab"
-                :class="{ active: sampleTab === 'all' }"
-                @click="sampleTab = 'all'"
+          <!-- Tab 1: Draggable Image Gallery -->
+          <div v-if="libraryTab === 'images'" class="asset-scroll">
+            <div class="image-grid">
+              <div
+                v-for="s in displayedSamples"
+                :key="`img-${s.id}`"
+                :data-asset-id="s.id"
+                draggable="true"
+                class="img-asset-card"
+                :class="{
+                  active: activeImageId === s.id,
+                  dragging: dragState.active && dragState.kind === 'image' && dragState.sourceId === s.id,
+                }"
+                @dragstart="onDragStart($event, 'image', s)"
+                @dragend="onDragEnd"
+                @click="applyImageAsset(s)"
               >
-                全部 ({{ samples.length }})
-              </button>
-              <button
-                type="button"
-                class="sample-tab"
-                :class="{ active: sampleTab === 'ooc' }"
-                @click="sampleTab = 'ooc'"
-              >
-                OOC 失实
-              </button>
-              <button
-                type="button"
-                class="sample-tab"
-                :class="{ active: sampleTab === 'pristine' }"
-                @click="sampleTab = 'pristine'"
-              >
-                图文一致
-              </button>
-            </div>
-            <div class="sample-list">
-              <button
-                v-for="s in filteredSamples"
-                :key="s.id"
-                type="button"
-                class="sample-card"
-                :class="{ active: activeSampleId === s.id }"
-                @click="selectSample(s)"
-              >
-                <img :src="s.image_url" :alt="s.title" class="sample-thumb" />
-                <div class="sample-info">
-                  <div class="sample-top">
-                    <span class="sample-name" :title="s.title">{{ s.title }}</span>
-                  </div>
-                  <div class="sample-tags">
-                    <span class="badge" :class="sampleTagClass(s.tag_type)">{{ s.tag }}</span>
-                  </div>
+                <div class="img-asset-thumb-wrap">
+                  <img :src="s.image_url" :alt="s.id" class="img-asset-thumb" loading="lazy" draggable="false" />
+                  <span class="asset-drag-handle" title="拖拽至 1. 视觉理解 Agent">
+                    <GripVertical :size="11" />
+                  </span>
+                  <span v-if="activeImageId === s.id" class="asset-loaded-badge">
+                    <Check :size="11" />
+                    已载入
+                  </span>
                 </div>
-              </button>
+                <div class="img-asset-foot">
+                  <span class="asset-id mono">{{ s.id }}</span>
+                  <span class="micro-dot" :class="s.category === 'ooc' ? 'ooc' : 'ok'" :title="s.tag"></span>
+                </div>
+              </div>
+            </div>
+            <button
+              v-if="hasMoreAssets"
+              type="button"
+              class="btn btn-sm load-more-btn"
+              @click="showAllAssets = true"
+            >
+              展开全部 {{ filteredSamples.length }} 条测试集图片（剩余 {{ filteredSamples.length - displayedSamples.length }} 条）
+            </button>
+          </div>
+
+          <!-- Tab 2: Draggable Text Caption Library -->
+          <div v-else-if="libraryTab === 'texts'" class="asset-scroll text-list">
+            <div
+              v-for="s in displayedSamples"
+              :key="`txt-${s.id}`"
+              :data-asset-id="s.id"
+              draggable="true"
+              class="text-asset-card"
+              :class="{
+                active: activeTextId === s.id,
+                dragging: dragState.active && dragState.kind === 'text' && dragState.sourceId === s.id,
+              }"
+              @dragstart="onDragStart($event, 'text', s)"
+              @dragend="onDragEnd"
+              @click="applyTextAsset(s)"
+            >
+              <div class="text-asset-head">
+                <div class="text-asset-meta">
+                  <GripVertical :size="12" class="text-grip" />
+                  <span class="asset-id mono">{{ s.id }}</span>
+                  <span class="outlet-tag">{{ s.source }}</span>
+                </div>
+                <span v-if="activeTextId === s.id" class="badge badge-ok">已载入</span>
+                <span v-else class="badge" :class="sampleTagClass(s.tag_type)">{{ s.tag }}</span>
+              </div>
+              <p class="text-asset-caption">{{ s.caption }}</p>
+            </div>
+            <button
+              v-if="hasMoreAssets"
+              type="button"
+              class="btn btn-sm load-more-btn"
+              @click="showAllAssets = true"
+            >
+              展开全部 {{ filteredSamples.length }} 条测试集配文（剩余 {{ filteredSamples.length - displayedSamples.length }} 条）
+            </button>
+          </div>
+
+          <!-- Tab 3: Paired Official NewsCLIPpings Samples -->
+          <div v-else-if="libraryTab === 'pairs'" class="asset-scroll pair-list">
+            <div
+              v-for="s in displayedSamples"
+              :key="`pair-${s.id}`"
+              :data-asset-id="s.id"
+              draggable="true"
+              class="sample-card"
+              :class="{
+                active: activeImageId === s.id && activeTextId === s.id,
+                dragging: dragState.active && dragState.kind === 'pair' && dragState.sourceId === s.id,
+              }"
+              @dragstart="onDragStart($event, 'pair', s)"
+              @dragend="onDragEnd"
+              @click="applyPairAsset(s)"
+            >
+              <img :src="s.image_url" :alt="s.title" class="sample-thumb" loading="lazy" draggable="false" />
+              <div class="sample-info">
+                <div class="sample-top">
+                  <span class="asset-id mono">{{ s.id }}</span>
+                  <span class="badge" :class="sampleTagClass(s.tag_type)">{{ s.tag }}</span>
+                </div>
+                <div class="sample-caption-line" :title="s.caption">{{ s.caption }}</div>
+              </div>
+            </div>
+            <button
+              v-if="hasMoreAssets"
+              type="button"
+              class="btn btn-sm load-more-btn"
+              @click="showAllAssets = true"
+            >
+              展开全部 {{ filteredSamples.length }} 条官方成对样例（剩余 {{ filteredSamples.length - displayedSamples.length }} 条）
+            </button>
+          </div>
+
+          <!-- Tab 4: Custom Local Upload & Free Caption Input -->
+          <div v-else class="custom-input-wrap">
+            <div>
+              <label class="field-label">上传本地待核验图片（拖拽或点击）</label>
+              <div
+                class="dropzone"
+                :class="{ dragging: isLocalFileDragging, 'has-img': !!previewUrl }"
+                @dragover.prevent="isLocalFileDragging = true"
+                @dragleave.prevent="isLocalFileDragging = false"
+                @drop.prevent="handleLocalDrop"
+                @click="fileInput?.click()"
+              >
+                <input
+                  ref="fileInput"
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  @change="handleFileSelect"
+                />
+                <img v-if="previewUrl" :src="previewUrl" alt="待检图片预览" class="preview-img" />
+                <div v-else class="dropzone-placeholder">
+                  <ImagePlus :size="24" />
+                  <span>拖拽本地图片到此处，或点击上传</span>
+                  <small>支持 JPG / PNG / WebP · 也可直接拖入画布节点 1</small>
+                </div>
+                <div v-if="previewUrl" class="img-overlay-hint">点击更换本地图片</div>
+              </div>
+            </div>
+
+            <div>
+              <label class="field-label" for="caption-input">自定义新闻配文 / 社交文案</label>
+              <textarea
+                id="caption-input"
+                :value="caption"
+                class="textarea"
+                rows="5"
+                placeholder="请输入需要核查的图文配文内容，支持中文新闻或英文 NewsCLIPpings 配文..."
+                @input="handleManualCaptionInput($event.target.value)"
+              ></textarea>
+              <small class="custom-hint">修改此处内容将实时同步至画布中的「2. 文本抽取 Agent」。</small>
             </div>
           </div>
         </div>
-      </div>
+      </aside>
 
-      <!-- Center Panel: Coze/Dify Node-based Workflow Canvas -->
+      <!-- Center Panel: Interactive Drag-and-Drop Multi-Agent Workflow Canvas -->
       <WorkflowCanvas
         :nodes="nodes"
         :is-running="isRunning"
+        :compare-loading="compareLoading"
+        :can-submit="canSubmit"
+        :enable-feedback="enableFeedback"
         :has-result="!!result"
         :total-latency-ms="result?.latency_ms || 0"
         :feedback-triggered="feedbackTriggered"
         :feedback-banner="feedbackBanner"
+        :error-msg="errorMsg"
+        :visual-input="visualInputInfo"
+        :text-input="textInputInfo"
+        :pair-status="pairStatus"
+        :drag-state="dragState"
+        @update:enable-feedback="enableFeedback = $event"
+        @drop-image-asset="applyImageAsset"
+        @drop-text-asset="applyTextAsset"
+        @drop-pair-asset="applyPairAsset"
+        @drop-local-file="loadUploadedFile"
+        @clear-image="clearImage"
+        @clear-text="clearText"
+        @update-caption="handleManualCaptionInput"
+        @restore-pair="restoreOriginalPair"
+        @start-detect="startDetection"
+        @start-compare="startSideBySideCompare"
       />
 
       <!-- Right Panel: Explainable Evidence Chain -->
@@ -210,12 +382,34 @@
         <EvidenceChainPanel :result="result" :is-running="isRunning" />
       </div>
     </div>
+
+    <!-- Tactile Floating Toast -->
+    <transition name="toast-slide">
+      <div v-if="toast.visible" class="studio-toast" :class="toast.tone">
+        <Sparkles :size="14" />
+        <span>{{ toast.text }}</span>
+      </div>
+    </transition>
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { GitCompare, ImagePlus, Loader2, Play, RotateCcw, UploadCloud } from 'lucide-vue-next'
+import {
+  Check,
+  FileText,
+  GitCompare,
+  GripVertical,
+  Image as ImageIcon,
+  ImagePlus,
+  Layers,
+  Link2,
+  RotateCcw,
+  Search,
+  Shuffle,
+  Sparkles,
+  UploadCloud,
+} from 'lucide-vue-next'
 import { api } from '../api/client'
 import WorkflowCanvas from './WorkflowCanvas.vue'
 import EvidenceChainPanel from './EvidenceChainPanel.vue'
@@ -226,15 +420,25 @@ const props = defineProps({
 
 const emit = defineEmits(['detection-complete'])
 
+// Preset test-set library (60 official NewsCLIPpings items)
 const samples = ref([])
-const sampleTab = ref('all')
-const activeSampleId = ref('')
+const libraryTab = ref('images')
+const sampleFilter = ref('all')
+const searchKeyword = ref('')
+
+// Separate visual & text bindings (allowing free cross-sample mix-and-match!)
+const activeImageId = ref('')
+const activeImageOutlet = ref('')
 const sampleImageFile = ref('')
 const uploadedFile = ref(null)
 const previewUrl = ref('')
+
+const activeTextId = ref('')
+const activeTextOutlet = ref('')
 const caption = ref('')
+
 const enableFeedback = ref(true)
-const isDragging = ref(false)
+const isLocalFileDragging = ref(false)
 const isRunning = ref(false)
 const compareLoading = ref(false)
 const errorMsg = ref('')
@@ -245,17 +449,102 @@ const compareResult = ref(null)
 const feedbackTriggered = ref(false)
 const feedbackBanner = ref('')
 
+const dragState = reactive({
+  active: false,
+  kind: null, // 'image' | 'text' | 'pair' | null
+  sourceId: null,
+})
+
+const toast = reactive({
+  visible: false,
+  text: '',
+  tone: '',
+})
+let toastTimer = null
+
+function showToast(text, tone = '') {
+  toast.text = text
+  toast.tone = tone
+  toast.visible = true
+  if (toastTimer) clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => {
+    toast.visible = false
+  }, 2400)
+}
+
 const nodes = reactive({
-  visual_agent: { status: 'idle', round: 1, latencyMs: 0, summary: '等待输入图像进行客观视觉解析', output: null },
-  text_agent: { status: 'idle', round: 1, latencyMs: 0, summary: '等待配文抽取时空实体与检索 Query', output: null },
+  visual_agent: { status: 'idle', round: 1, latencyMs: 0, summary: '等待执行盲视客观视觉解析', output: null },
+  text_agent: { status: 'idle', round: 1, latencyMs: 0, summary: '等待拆解时空主体与生成检索 Query', output: null },
   retrieval_agent: { status: 'idle', round: 1, latencyMs: 0, summary: '等待 FAISS 向量库 Top-5 余弦召回', output: null },
   arbitration_agent: { status: 'idle', round: 1, latencyMs: 0, summary: '等待综合三方信息输出裁决与证据链', output: null },
 })
 
+const oocCount = computed(() => samples.value.filter((s) => s.category === 'ooc').length)
+const pristineCount = computed(() => samples.value.filter((s) => s.category === 'pristine').length)
+
+const showAllAssets = ref(false)
+const INITIAL_ASSET_SLICE = 18
+
 const filteredSamples = computed(() => {
-  if (sampleTab.value === 'ooc') return samples.value.filter((s) => s.category === 'ooc')
-  if (sampleTab.value === 'pristine') return samples.value.filter((s) => s.category === 'pristine')
-  return samples.value
+  const kw = searchKeyword.value.trim().toLowerCase()
+  return samples.value.filter((s) => {
+    if (sampleFilter.value === 'ooc' && s.category !== 'ooc') return false
+    if (sampleFilter.value === 'pristine' && s.category !== 'pristine') return false
+    if (!kw) return true
+    return (
+      s.id.toLowerCase().includes(kw) ||
+      (s.source || '').toLowerCase().includes(kw) ||
+      (s.caption || '').toLowerCase().includes(kw) ||
+      (s.topic || '').toLowerCase().includes(kw)
+    )
+  })
+})
+
+const displayedSamples = computed(() => {
+  if (showAllAssets.value || searchKeyword.value.trim()) {
+    return filteredSamples.value
+  }
+  return filteredSamples.value.slice(0, INITIAL_ASSET_SLICE)
+})
+
+const hasMoreAssets = computed(() => displayedSamples.value.length < filteredSamples.value.length)
+
+const visualInputInfo = computed(() => ({
+  previewUrl: previewUrl.value,
+  sourceId: activeImageId.value || (uploadedFile.value ? uploadedFile.value.name.slice(0, 14) : ''),
+  sourceOutlet: activeImageOutlet.value || (uploadedFile.value ? '本地上传' : ''),
+}))
+
+const textInputInfo = computed(() => ({
+  caption: caption.value,
+  sourceId: activeTextId.value || (caption.value.trim() ? '自定义' : ''),
+  sourceOutlet: activeTextOutlet.value || '',
+}))
+
+const pairStatus = computed(() => {
+  const hasImg = Boolean(uploadedFile.value || sampleImageFile.value || previewUrl.value)
+  const hasTxt = Boolean(caption.value.trim())
+  if (!hasImg && !hasTxt) {
+    return { kind: 'empty', label: '请从左侧分别拖入图片与配文至对应 Agent' }
+  }
+  if (!hasImg) {
+    return { kind: 'empty', label: '已载入配文，请拖入图片至「1. 视觉理解 Agent」' }
+  }
+  if (!hasTxt) {
+    return { kind: 'empty', label: '已载入图片，请拖入配文至「2. 文本抽取 Agent」' }
+  }
+  if (activeImageId.value && activeTextId.value) {
+    if (activeImageId.value === activeTextId.value) {
+      const matched = samples.value.find((x) => x.id === activeImageId.value)
+      const truthLabel = matched ? ` · 标注：${matched.tag}` : ''
+      return { kind: 'matched', label: `官方原配对 · ${activeImageId.value}${truthLabel}` }
+    }
+    return {
+      kind: 'mixed',
+      label: `自由跨配对 · 图 ${activeImageId.value} × 文 ${activeTextId.value}`,
+    }
+  }
+  return { kind: 'custom', label: '自定义图文组合已就绪' }
 })
 
 const canSubmit = computed(() => Boolean(caption.value.trim() && (uploadedFile.value || sampleImageFile.value)))
@@ -266,27 +555,124 @@ function resetWorkflowState() {
   feedbackTriggered.value = false
   feedbackBanner.value = ''
   errorMsg.value = ''
-  nodes.visual_agent = { status: 'idle', round: 1, latencyMs: 0, summary: '等待输入图像进行客观视觉解析', output: null }
-  nodes.text_agent = { status: 'idle', round: 1, latencyMs: 0, summary: '等待配文抽取时空实体与检索 Query', output: null }
+  nodes.visual_agent = { status: 'idle', round: 1, latencyMs: 0, summary: '等待执行盲视客观视觉解析', output: null }
+  nodes.text_agent = { status: 'idle', round: 1, latencyMs: 0, summary: '等待拆解时空主体与生成检索 Query', output: null }
   nodes.retrieval_agent = { status: 'idle', round: 1, latencyMs: 0, summary: '等待 FAISS 向量库 Top-5 余弦召回', output: null }
   nodes.arbitration_agent = { status: 'idle', round: 1, latencyMs: 0, summary: '等待综合三方信息输出裁决与证据链', output: null }
 }
 
 function resetForm() {
-  activeSampleId.value = ''
+  activeImageId.value = ''
+  activeImageOutlet.value = ''
   sampleImageFile.value = ''
   uploadedFile.value = null
   previewUrl.value = ''
+  activeTextId.value = ''
+  activeTextOutlet.value = ''
+  caption.value = ''
+  resetWorkflowState()
+  showToast('已清空工作流画布中的图文输入')
+}
+
+function clearImage() {
+  activeImageId.value = ''
+  activeImageOutlet.value = ''
+  sampleImageFile.value = ''
+  uploadedFile.value = null
+  previewUrl.value = ''
+  resetWorkflowState()
+}
+
+function clearText() {
+  activeTextId.value = ''
+  activeTextOutlet.value = ''
   caption.value = ''
   resetWorkflowState()
 }
 
-function selectSample(s) {
-  activeSampleId.value = s.id
+function applyImageAsset(s, silent = false) {
+  if (isRunning.value) return
+  activeImageId.value = s.id
+  activeImageOutlet.value = s.source || ''
   sampleImageFile.value = s.image_file
   uploadedFile.value = null
   previewUrl.value = s.image_url
+  resetWorkflowState()
+  if (!silent) {
+    showToast(`已将 ${s.id} 图片注入「1. 视觉理解 Agent」`, 'ok')
+  }
+}
+
+function applyTextAsset(s, silent = false) {
+  if (isRunning.value) return
+  activeTextId.value = s.id
+  activeTextOutlet.value = s.source || ''
   caption.value = s.caption
+  resetWorkflowState()
+  if (!silent) {
+    showToast(`已将 ${s.id} 配文注入「2. 文本抽取 Agent」`, 'ok')
+  }
+}
+
+function applyPairAsset(s, silent = false) {
+  if (isRunning.value) return
+  activeImageId.value = s.id
+  activeImageOutlet.value = s.source || ''
+  sampleImageFile.value = s.image_file
+  uploadedFile.value = null
+  previewUrl.value = s.image_url
+  activeTextId.value = s.id
+  activeTextOutlet.value = s.source || ''
+  caption.value = s.caption
+  resetWorkflowState()
+  if (!silent) {
+    showToast(`已同步载入成对样例 ${s.id}（${s.tag}）`, 'ok')
+  }
+}
+
+function restoreOriginalPair() {
+  const targetId = activeImageId.value || activeTextId.value
+  const found = samples.value.find((s) => s.id === targetId)
+  if (found) applyPairAsset(found)
+}
+
+function shuffleCrossPair() {
+  if (samples.value.length < 2 || isRunning.value) return
+  const idxImg = Math.floor(Math.random() * samples.value.length)
+  let idxTxt = Math.floor(Math.random() * samples.value.length)
+  if (idxTxt === idxImg) idxTxt = (idxImg + 1) % samples.value.length
+  const imgSample = samples.value[idxImg]
+  const txtSample = samples.value[idxTxt]
+  applyImageAsset(imgSample, true)
+  applyTextAsset(txtSample, true)
+  showToast(`已随机混搭：图 ${imgSample.id} × 文 ${txtSample.id}`, 'ok')
+}
+
+function onDragStart(e, kind, sample) {
+  if (isRunning.value) {
+    e.preventDefault()
+    return
+  }
+  dragState.active = true
+  dragState.kind = kind
+  dragState.sourceId = sample.id
+  if (e.dataTransfer) {
+    e.dataTransfer.effectAllowed = 'copy'
+    e.dataTransfer.setData('application/x-verilens', JSON.stringify({ kind, sample }))
+    e.dataTransfer.setData('text/plain', kind === 'text' ? sample.caption : sample.id)
+  }
+}
+
+function onDragEnd() {
+  dragState.active = false
+  dragState.kind = null
+  dragState.sourceId = null
+}
+
+function handleManualCaptionInput(val) {
+  caption.value = val
+  activeTextId.value = ''
+  activeTextOutlet.value = ''
   resetWorkflowState()
 }
 
@@ -295,8 +681,8 @@ function handleFileSelect(e) {
   if (file) loadUploadedFile(file)
 }
 
-function handleDrop(e) {
-  isDragging.value = false
+function handleLocalDrop(e) {
+  isLocalFileDragging.value = false
   const file = e.dataTransfer?.files?.[0]
   if (file && file.type.startsWith('image/')) {
     loadUploadedFile(file)
@@ -306,9 +692,11 @@ function handleDrop(e) {
 function loadUploadedFile(file) {
   uploadedFile.value = file
   sampleImageFile.value = ''
-  activeSampleId.value = ''
+  activeImageId.value = ''
+  activeImageOutlet.value = ''
   previewUrl.value = URL.createObjectURL(file)
   resetWorkflowState()
+  showToast(`已载入本地图片 ${file.name} 至「1. 视觉理解 Agent」`, 'ok')
 }
 
 function sampleTagClass(tagType) {
@@ -328,13 +716,13 @@ function hydrateNodesFromResult(rec) {
   result.value = rec
   feedbackTriggered.value = Boolean(rec.re_retrieval_triggered)
   feedbackBanner.value = rec.re_retrieval_triggered
-    ? '该任务首轮检索未达阈值，已触发单轮 Query 改写补检分支。'
+    ? '首轮检索/对齐置信度不足，已触发双通道单轮反馈（视觉侧 Query 补检 + 定向像素复核）。'
     : ''
 
   if (rec.visual_output) {
     nodes.visual_agent = {
       status: 'completed',
-      round: 1,
+      round: rec.re_retrieval_triggered ? 2 : 1,
       latencyMs: rec.visual_output.latency_ms || 0,
       summary: `识别 ${rec.visual_output.entities?.length || 0} 个实体 · ${rec.visual_output.scene || ''}`,
       output: rec.visual_output,
@@ -396,12 +784,12 @@ async function startDetection() {
           node.round = data.round || 1
           node.summary =
             data.round > 1
-              ? `执行第 ${data.round} 轮视觉特征改写补检...`
+              ? `执行第 ${data.round} 轮双通道补检与复核...`
               : `${data.title} 正在处理...`
         }
       } else if (eventName === 'feedback_trigger') {
         feedbackTriggered.value = true
-        feedbackBanner.value = data.reason || '首轮检索未达阈值，已触发单轮 Query 改写补检'
+        feedbackBanner.value = data.reason || '触发双通道单轮补检闭环（视觉改写检索 + 像素定向复核）'
       } else if (eventName === 'node_complete') {
         const node = nodes[data.node_id]
         if (node) {
@@ -467,7 +855,10 @@ watch(
     resetWorkflowState()
     previewUrl.value = rec.image_url
     caption.value = rec.caption
-    activeSampleId.value = ''
+    activeImageId.value = ''
+    activeImageOutlet.value = '历史回放'
+    activeTextId.value = ''
+    activeTextOutlet.value = '历史回放'
     sampleImageFile.value = ''
     uploadedFile.value = null
     hydrateNodesFromResult(rec)
@@ -476,9 +867,9 @@ watch(
 
 onMounted(async () => {
   try {
-    samples.value = await api.getSamples()
+    samples.value = await api.getSamples(60)
     if (samples.value.length > 0 && !previewUrl.value) {
-      selectSample(samples.value[0])
+      applyPairAsset(samples.value[0], true)
     }
   } catch (e) {
     console.error('Failed to load samples:', e)
@@ -555,7 +946,393 @@ onMounted(async () => {
   line-height: 1.55;
 }
 
-.submit-body {
+/* Left Asset Library Panel */
+.asset-library-panel {
+  overflow: hidden;
+}
+
+.lib-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lib-body {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lib-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3px;
+  background: var(--bg-subtle);
+  padding: 3px;
+  border-radius: 9px;
+}
+
+.lib-tab {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 6px 4px;
+  border-radius: 7px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  transition: all 0.16s var(--ease-out);
+}
+
+.lib-tab:hover {
+  color: var(--text-primary);
+}
+
+.lib-tab.active {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-xs);
+}
+
+.drag-tip-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid var(--border-subtle);
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.drag-tip-bar strong {
+  color: var(--text-primary);
+}
+
+.filter-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.search-wrap {
+  position: relative;
+}
+
+.search-ico {
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.filter-input {
+  padding: 6px 10px 6px 28px;
+  font-size: 12px;
+}
+
+.cat-pills {
+  display: flex;
+  gap: 5px;
+}
+
+.cat-pill {
+  flex: 1;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 6px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.cat-pill:hover {
+  border-color: var(--border-medium);
+  color: var(--text-primary);
+}
+
+.cat-pill.active {
+  background: var(--text-primary);
+  border-color: var(--text-primary);
+  color: #ffffff;
+}
+
+.asset-scroll {
+  max-height: 585px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+/* Draggable Image Grid */
+.image-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.img-asset-card {
+  border: 1.5px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--bg-surface);
+  overflow: hidden;
+  cursor: grab;
+  transition: transform 0.18s var(--ease-out), border-color 0.18s ease, box-shadow 0.18s ease,
+    opacity 0.15s ease;
+  user-select: none;
+}
+
+.img-asset-card:hover {
+  border-color: var(--accent);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-sm);
+}
+
+.img-asset-card:active {
+  cursor: grabbing;
+}
+
+.img-asset-card.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.15);
+}
+
+.img-asset-card.dragging {
+  opacity: 0.45;
+  transform: scale(0.96);
+}
+
+.img-asset-thumb-wrap {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  background: var(--bg-subtle);
+  overflow: hidden;
+}
+
+.img-asset-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.25s var(--ease-out);
+}
+
+.img-asset-card:hover .img-asset-thumb {
+  transform: scale(1.04);
+}
+
+.asset-drag-handle {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  background: rgba(15, 23, 42, 0.62);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(4px);
+}
+
+.asset-loaded-badge {
+  position: absolute;
+  bottom: 5px;
+  right: 5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.92);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.img-asset-foot {
+  padding: 6px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.asset-id {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.micro-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.micro-dot.ooc {
+  background: var(--danger);
+}
+
+.micro-dot.ok {
+  background: var(--ok);
+}
+
+/* Draggable Text List */
+.text-list,
+.pair-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.text-asset-card {
+  border: 1.5px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 9px 10px;
+  background: var(--bg-surface);
+  cursor: grab;
+  transition: transform 0.18s var(--ease-out), border-color 0.18s ease, box-shadow 0.18s ease,
+    opacity 0.15s ease;
+  user-select: none;
+}
+
+.text-asset-card:hover {
+  border-color: var(--ok);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-sm);
+}
+
+.text-asset-card:active {
+  cursor: grabbing;
+}
+
+.text-asset-card.active {
+  border-color: var(--ok);
+  background: #f4fdf9;
+  box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.12);
+}
+
+.text-asset-card.dragging {
+  opacity: 0.45;
+  transform: scale(0.97);
+}
+
+.text-asset-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 5px;
+}
+
+.text-asset-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.text-grip {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.outlet-tag {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--bg-subtle);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.text-asset-caption {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.48;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Paired Sample Cards */
+.sample-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border: 1.5px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--bg-surface);
+  cursor: grab;
+  text-align: left;
+  transition: transform 0.18s var(--ease-out), border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.sample-card:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-sm);
+}
+
+.sample-card.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.sample-card.dragging {
+  opacity: 0.45;
+}
+
+.sample-thumb {
+  width: 60px;
+  height: 44px;
+  border-radius: 7px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.sample-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.sample-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 3px;
+}
+
+.sample-caption-line {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  line-height: 1.38;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Custom Tab */
+.custom-input-wrap {
   display: flex;
   flex-direction: column;
   gap: 13px;
@@ -566,13 +1343,13 @@ onMounted(async () => {
   border: 1.5px dashed var(--border-medium);
   border-radius: 10px;
   background: var(--bg-canvas);
-  min-height: 158px;
+  min-height: 164px;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   overflow: hidden;
-  transition: all 0.16s ease;
+  transition: all 0.18s var(--ease-out);
 }
 
 .dropzone:hover,
@@ -588,7 +1365,7 @@ onMounted(async () => {
 
 .preview-img {
   width: 100%;
-  height: 170px;
+  height: 176px;
   object-fit: cover;
   display: block;
 }
@@ -597,7 +1374,7 @@ onMounted(async () => {
   position: absolute;
   bottom: 8px;
   right: 8px;
-  background: rgba(15, 23, 42, 0.72);
+  background: rgba(15, 23, 42, 0.75);
   color: #fff;
   font-size: 11px;
   padding: 3px 8px;
@@ -615,140 +1392,24 @@ onMounted(async () => {
   font-size: 12.5px;
 }
 
-.option-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.custom-hint {
+  display: block;
+  margin-top: 5px;
+  font-size: 11px;
+  color: var(--text-muted);
 }
 
-.switch-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12.5px;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-
-.error-box {
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: var(--danger-soft);
-  border: 1px solid var(--danger-border);
-  color: var(--danger);
-  font-size: 12px;
-}
-
-.action-btns {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.submit-btn {
+.load-more-btn {
   width: 100%;
-  padding: 9px 12px;
-  font-size: 13px;
-}
-
-.spin {
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.samples-section {
-  border-top: 1px solid var(--border-subtle);
-  padding-top: 11px;
-}
-
-.sample-tabs {
-  display: flex;
-  gap: 4px;
-  background: var(--bg-subtle);
-  padding: 3px;
-  border-radius: 8px;
-  margin-bottom: 9px;
-}
-
-.sample-tab {
-  flex: 1;
-  border: none;
-  background: transparent;
+  margin-top: 10px;
+  background: #f8fafc;
   color: var(--text-secondary);
-  font-size: 11.5px;
-  font-weight: 600;
-  padding: 5px 4px;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: all 0.14s ease;
+  border-style: dashed;
 }
 
-.sample-tab.active {
-  background: var(--bg-surface);
-  color: var(--text-primary);
-  box-shadow: var(--shadow-xs);
-}
-
-.sample-list {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  max-height: 360px;
-  overflow-y: auto;
-}
-
-.sample-card {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 7px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 9px;
-  background: var(--bg-surface);
-  cursor: pointer;
-  text-align: left;
-  transition: all 0.14s ease;
-}
-
-.sample-card:hover {
-  border-color: var(--border-medium);
-  background: #fafafa;
-}
-
-.sample-card.active {
+.load-more-btn:hover {
+  color: var(--accent);
   border-color: var(--accent);
   background: var(--accent-soft);
-}
-
-.sample-thumb {
-  width: 56px;
-  height: 38px;
-  border-radius: 6px;
-  object-fit: cover;
-  flex-shrink: 0;
-}
-
-.sample-info {
-  flex: 1;
-  min-width: 0;
-}
-
-.sample-name {
-  display: block;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.sample-tags {
-  margin-top: 3px;
 }
 </style>

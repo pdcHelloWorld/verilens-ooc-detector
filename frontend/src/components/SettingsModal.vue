@@ -1,13 +1,14 @@
 <template>
-  <div v-if="open" class="modal-backdrop" @click.self="$emit('close')">
-    <div class="modal-card">
-      <div class="panel-header">
-        <h3 class="panel-title">
-          <SlidersHorizontal :size="16" />
-          <span>模型节点与系统参数配置（兼容自定义 OpenAI 接口）</span>
-        </h3>
-        <button type="button" class="btn btn-sm" @click="$emit('close')">关闭</button>
-      </div>
+  <transition name="modal-fade">
+    <div v-if="open" class="modal-backdrop" @click.self="$emit('close')">
+      <div class="modal-card">
+        <div class="panel-header">
+          <h3 class="panel-title">
+            <SlidersHorizontal :size="16" />
+            <span>模型节点与系统参数配置（兼容自定义 OpenAI 接口）</span>
+          </h3>
+          <button type="button" class="btn btn-sm" @click="$emit('close')">关闭</button>
+        </div>
 
       <div class="panel-body modal-body">
         <!-- Execution Mode Toggle -->
@@ -176,8 +177,9 @@
           </button>
         </div>
       </div>
+      </div>
     </div>
-  </div>
+  </transition>
 </template>
 
 <script setup>
@@ -191,7 +193,31 @@ const props = defineProps({
 
 const emit = defineEmits(['close', 'saved'])
 
-const presets = ref([])
+const DEFAULT_PRESETS = [
+  {
+    id: 'bigmodel',
+    name: '智谱 BigModel 免费 (GLM-4.6V-Flash + GLM-4.7-Flash)',
+    api_base: 'https://open.bigmodel.cn/api/paas/v4',
+    vision_model: 'glm-4.6v-flash',
+    text_model: 'glm-4.7-flash',
+  },
+  {
+    id: 'micuapi',
+    name: 'MicuAPI 中转节点 (deepseek-flash)',
+    api_base: 'https://www.micuapi.ai/v1',
+    vision_model: 'deepseek-flash',
+    text_model: 'deepseek-flash',
+  },
+  {
+    id: 'dashscope',
+    name: '阿里云百炼 / 通义千问 (DashScope)',
+    api_base: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    vision_model: 'qwen-vl-max',
+    text_model: 'qwen-plus',
+  },
+]
+
+const presets = ref([...DEFAULT_PRESETS])
 const hasSavedKey = ref(false)
 const apiKeyMasked = ref('')
 const activeDbBackend = ref('mysql')
