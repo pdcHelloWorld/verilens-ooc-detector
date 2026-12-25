@@ -24,9 +24,12 @@ from scripts.run_benchmark import format_markdown_report
 
 async def main() -> None:
     parser = argparse.ArgumentParser(description="Run Live MLLM 5-Scheme Benchmark on Real NewsCLIPpings")
-    parser.add_argument("--samples", type=int, default=20, help="Number of balanced NewsCLIPpings test samples (even, up to 60)")
-    parser.add_argument("--threshold", type=float, default=0.22, help="RAG cosine similarity threshold")
-    parser.add_argument("--concurrency", type=int, default=3, help="Concurrent sample workers")
+    parser.add_argument("--samples", type=int, default=60, help="Number of balanced NewsCLIPpings test samples (even)")
+    parser.add_argument("--threshold", type=float, default=0.24, help="RAG cosine similarity threshold")
+    parser.add_argument("--concurrency", type=int, default=6, help="Concurrent sample workers")
+    parser.add_argument("--cache-namespace", type=str, default="v4", help="Cache namespace for isolated A/B experiments")
+    parser.add_argument("--seed-from", type=str, default=None, help="Optional base namespace to seed unchanged R1 visual/text/single results")
+    parser.add_argument("--no-db", action="store_true", help="Skip DB persistence for intermediate A/B checks")
     parser.add_argument("--out-md", type=Path, default=BACKEND_DIR.parent / "docs" / "LIVE_MLLM_BENCHMARK_REPORT.md")
     args = parser.parse_args()
 
@@ -34,36 +37,39 @@ async def main() -> None:
     db = SessionLocal()
     settings.load_persisted_from_db(db)
     print(
-        f"Starting LIVE MLLM Benchmark | model={settings.runtime.mllm_vision_model} "
-        f"| base={settings.runtime.mllm_api_base} | samples={args.samples} | thr={args.threshold}"
+        f"Starting LIVE MLLM Benchmark | ns={args.cache_namespace} | seed={args.seed_from} "
+        f"| model={settings.runtime.mllm_vision_model} | base={settings.runtime.mllm_api_base} "
+        f"| samples={args.samples} | thr={args.threshold}"
     )
 
     result = await run_live_newsclippings_benchmark(
         max_samples=args.samples,
         threshold=args.threshold,
         concurrency=args.concurrency,
+        cache_namespace=args.cache_namespace,
+        seed_from_namespace=args.seed_from,
     )
 
-    # Persist into MySQL benchmark_runs so the frontend Benchmark dashboard displays it immediately!
-    row = BenchmarkRun(
-        id=result["id"],
-        run_name=result["run_name"],
-        dataset_name=result["dataset_name"],
-        sample_count=result["sample_count"],
-        similarity_threshold=result["similarity_threshold"],
-        anti_leakage_verified=result["anti_leakage_audit"]["anti_leakage_passed"],
-        metrics_json={
-            "schemes": result["schemes"],
-            "anti_leakage_audit": result["anti_leakage_audit"],
-            "positive_count": result["positive_count"],
-            "negative_count": result["negative_count"],
-            "model_name": result.get("model_name", ""),
-            "evaluation_mode": "live_mllm",
-        },
-        case_studies_json=result["case_studies"],
-    )
-    db.add(row)
-    db.commit()
+    if not args.no_db:
+        row = BenchmarkRun(
+            id=result["id"],
+            run_name=result["run_name"],
+            dataset_name=result["dataset_name"],
+            sample_count=result["sample_count"],
+            similarity_threshold=result["similarity_threshold"],
+            anti_leakage_verified=result["anti_leakage_audit"]["anti_leakage_passed"],
+            metrics_json={
+                "schemes": result["schemes"],
+                "anti_leakage_audit": result["anti_leakage_audit"],
+                "positive_count": result["positive_count"],
+                "negative_count": result["negative_count"],
+                "model_name": result.get("model_name", ""),
+                "evaluation_mode": "live_mllm",
+            },
+            case_studies_json=result["case_studies"],
+        )
+        db.add(row)
+        db.commit()
     db.close()
 
     md = format_markdown_report(result)

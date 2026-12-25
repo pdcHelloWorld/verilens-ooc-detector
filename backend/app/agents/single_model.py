@@ -160,13 +160,14 @@ async def run_live_newsclippings_benchmark(
     concurrency: int = 5,
     run_name: str | None = None,
     cache_namespace: str = "v4",
+    seed_from_namespace: str | None = None,
 ) -> dict[str, Any]:
     """
-    V4.0 Paired Controlled Ablation Benchmark on official NewsCLIPpings (Merged/Balanced) photographs +
-    3,000-doc Anti-Leakage VisualNews RAG KB!
+    Paired Controlled Ablation Benchmark on official NewsCLIPpings (Merged/Balanced) photographs +
+    Anti-Leakage VisualNews RAG KB!
     - Full Multi-Agent, w/o Feedback, and w/o RAG share the exact same independent VisualAgent + TextAgent
       parse per sample (eliminating stochastic MLLM variance so ablation deltas purely reflect RAG & Round-2
-      visual-grounded feedback, while cutting latency & API cost by 2.5x to support 60 balanced samples!).
+      visual-grounded feedback).
     - Single-Model Direct and w/o Decomposition run completely independently from raw image + caption.
     """
     if not mllm_client.is_live_ready():
@@ -208,36 +209,80 @@ async def run_live_newsclippings_benchmark(
         caption = sample["caption"]
         entry = cache.get(ckey, {"sample_id": sid, "label": int(sample["label"])})
 
+        # Optional paired seeding from a base namespace for unchanged upstream components
+        if seed_from_namespace and ckey not in cache:
+            seed_key = f"{seed_from_namespace}|{model_tag}|{thr:.2f}|{sid}"
+            seed = cache.get(seed_key)
+            if seed:
+                for k in ("_vis_dump", "_txt_dump", "_r1_round", "no_decomp", "single"):
+                    if k in seed:
+                        entry[k] = seed[k]
+
         async with sem:
             # 1. Paired Round-1 Pipeline (Ablation 3: w/o Feedback Loop = Blind Visual + Text + R1 RAG + R1 Arbitration)
             if "no_feedback" not in entry or "_vis_dump" not in entry or "_r1_round" not in entry:
-                res_nf = await orchestrator.run(
-                    image_path=img_path,
-                    image_url=sample["image_url"],
-                    caption=caption,
-                    use_rag=True,
-                    enable_feedback=False,
-                    similarity_threshold=thr,
-                )
-                entry["_vis_dump"] = res_nf.visual_output.model_dump()
-                entry["_txt_dump"] = res_nf.text_output.model_dump()
-                entry["_r1_round"] = (
-                    res_nf.retrieval_output.rounds[0].model_dump()
-                    if res_nf.retrieval_output.rounds
-                    else None
-                )
-                entry["no_feedback"] = {
-                    "binary_label": res_nf.binary_label,
-                    "display_status": res_nf.display_status,
-                    "display_label_zh": res_nf.arbitration_output.display_label_zh,
-                    "confidence": res_nf.confidence,
-                    "insufficient_evidence": res_nf.insufficient_evidence,
-                    "re_retrieval_triggered": False,
-                    "cited_evidence_ids": res_nf.arbitration_output.cited_evidence_ids,
-                    "verdict_summary": res_nf.arbitration_output.verdict_summary,
-                    "valid_ev_count": len(res_nf.retrieval_output.final_evidences),
-                    "latency_ms": res_nf.latency_ms,
-                }
+                if "_vis_dump" in entry and "_txt_dump" in entry and "_r1_round" in entry:
+                    vis_obj0 = VisualAgentOutput(**entry["_vis_dump"])
+                    txt_obj0 = TextAgentOutput(**entry["_txt_dump"])
+                    r1_log0 = RetrievalRoundLog(**entry["_r1_round"]) if entry.get("_r1_round") else None
+                    ctx_r1 = SharedContext(
+                        record_id=f"r1-{sid}",
+                        image_path=img_path,
+                        image_url=sample["image_url"],
+                        caption=caption,
+                        use_rag=True,
+                        enable_feedback=False,
+                        similarity_threshold=thr,
+                        visual_output=vis_obj0.model_copy(deep=True),
+                        text_output=txt_obj0.model_copy(deep=True),
+                        retrieval_output=RetrievalAgentOutput(
+                            rounds=[r1_log0] if r1_log0 else [],
+                            final_evidences=list(r1_log0.valid_evidences) if r1_log0 else [],
+                            total_candidates_scanned=len(r1_log0.top_k_candidates) if r1_log0 else 0,
+                            re_retrieval_triggered=False,
+                        ),
+                    )
+                    arb_r1 = await orchestrator.arbitration_agent.run(ctx_r1)
+                    entry["no_feedback"] = {
+                        "binary_label": arb_r1.binary_label,
+                        "display_status": arb_r1.display_status,
+                        "display_label_zh": arb_r1.display_label_zh,
+                        "confidence": arb_r1.confidence,
+                        "insufficient_evidence": arb_r1.insufficient_evidence,
+                        "re_retrieval_triggered": False,
+                        "cited_evidence_ids": arb_r1.cited_evidence_ids,
+                        "verdict_summary": arb_r1.verdict_summary,
+                        "valid_ev_count": len(r1_log0.valid_evidences) if r1_log0 else 0,
+                        "latency_ms": (vis_obj0.latency_ms or 0) + (txt_obj0.latency_ms or 0) + arb_r1.latency_ms,
+                    }
+                else:
+                    res_nf = await orchestrator.run(
+                        image_path=img_path,
+                        image_url=sample["image_url"],
+                        caption=caption,
+                        use_rag=True,
+                        enable_feedback=False,
+                        similarity_threshold=thr,
+                    )
+                    entry["_vis_dump"] = res_nf.visual_output.model_dump()
+                    entry["_txt_dump"] = res_nf.text_output.model_dump()
+                    entry["_r1_round"] = (
+                        res_nf.retrieval_output.rounds[0].model_dump()
+                        if res_nf.retrieval_output.rounds
+                        else None
+                    )
+                    entry["no_feedback"] = {
+                        "binary_label": res_nf.binary_label,
+                        "display_status": res_nf.display_status,
+                        "display_label_zh": res_nf.arbitration_output.display_label_zh,
+                        "confidence": res_nf.confidence,
+                        "insufficient_evidence": res_nf.insufficient_evidence,
+                        "re_retrieval_triggered": False,
+                        "cited_evidence_ids": res_nf.arbitration_output.cited_evidence_ids,
+                        "verdict_summary": res_nf.arbitration_output.verdict_summary,
+                        "valid_ev_count": len(res_nf.retrieval_output.final_evidences),
+                        "latency_ms": res_nf.latency_ms,
+                    }
                 cache[ckey] = entry
                 await save_cache()
 

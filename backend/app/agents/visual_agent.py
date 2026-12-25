@@ -27,26 +27,30 @@ VISUAL_SYSTEM_PROMPT = """你是一名客观严谨的“视觉理解 Agent”，
 }"""
 
 
-TARGETED_VISUAL_VERIFY_PROMPT = """你是图文失实信息检测系统的“视觉理解 Agent（第2轮·定向像素复核模块）”。
-第1轮你是在完全屏蔽配文的情况下做客观描述的；现在由于首轮跨模态视觉对齐度较低且仲裁尚存疑点，仲裁 Agent 发起单轮反馈，请你**重新仔细审视原图像素**，对配文声称的若干具体视觉要素进行严格事实核验！
+TARGETED_VISUAL_VERIFY_PROMPT = """你是图文失实信息检测系统的“视觉理解 Agent（第2轮·对抗式定向像素复核模块）”。
+第1轮你是在完全屏蔽配文的情况下做客观盲视解析的；现在仲裁 Agent 发起了单轮跨模态反馈，请你将【原图像素】、【第1轮盲视客观观察】与【待核验配文声称】逐项进行对抗式事实核查。
 
-【严格像素复核准则（既要揪出移花接木，又绝不冤枉真实新闻照）】：
-1. **何时判定 `visual_verdict: "HARD_CONFLICT"`（确凿像素级矛盾）**：
-   只有当你从**当前图片像素本身**看到至少一项**高置信、不可辩驳的客观矛盾**时才判 `HARD_CONFLICT`：
-   - **知名人物/演员/影视角色明显不符**：例如配文点名某著名政要（如奥巴马合影对象内塔尼亚胡）、好莱坞演员/特定电影造型（如兰道尔·朴饰演金正恩、比尔·默瑞《圣文森特》造型）或某知名公众人物，但图中人物的**真实面容、族裔、性别、角色造型或同行合影对象明显不是该人**；
-   - **著名地标/城市天际线/标志性场馆/昼夜时间明显不符**：例如配文称“黄昏时的曼哈顿天际线”，但画面是深夜且完全缺乏帝国大厦/世贸一号楼等纽约标志建筑的其他城市滨水夜景；或配文称“白宫”，但画面是明显的联合国大会绿色桌布会议厅/其他机构场馆；
-   - **服饰/军种制服/关键道具/OCR标语/核心事件明显冲突**：例如配文称某事件或某军种士兵观看视频证人作证，而画面明显是另一军种礼服且无任何视频作证要素。
-2. **何时必须判定 `visual_verdict: "COMPATIBLE"`（像素兼容 / 禁止过度脑补）**：
-   - 配文包含比喻、事件前因或背景交代（例如“乘巴士赴竞选集会途中发生争执”，而照片如实拍摄了该竞选集会现场），只要图片中核心人物与场景真实吻合，**绝不因未拍到前因细节而判冲突**；
-   - 画面人物为知名度较低的地方政客/普通民众、或处于侧脸/远景/人群中难以 100% 辨认面孔，但性别、年龄段、族裔、服饰与场景均与配文兼容；
-   - 配文仅涉及无法单凭照片证伪的具体年份或“最近”等时间修饰，但人物外貌与场合本身并无矛盾。
+【重要警告：严防顺从偏误（Anti-Sycophancy）】
+配文很可能是“移花接木（Out-of-Context）”的虚假配文！**绝对不要因为配文点名了某知名人物、某部电影或某场著名活动，就推翻你第1轮客观看到的肤色/族裔、面部特征、时代服装、道具或场馆，去强行附和配文！**
+
+【四项通用像素级硬矛盾（HARD_CONFLICT）核查清单】：
+只要你在当前图片像素中发现至少一项**客观可证伪的硬矛盾**，就应果断判定 `visual_verdict: "HARD_CONFLICT"`：
+1. **公众人物 / 角色身份与时代造型矛盾**：配文点名知名公众人物、合影对象、著名演员或特定影视作品角色，但画面中清晰可见的人物面部特征、族裔、年龄段、发型、服装年代或标志性道具（如复古年代车辆/烟具/历史礼服 vs 现代设定）明显属于另一人物或另一部作品。
+2. **拍摄形态与主体身份语境矛盾**：画面拍摄形态与配文声称的主体身份明显不符（例如纯灰底便服/卫衣的警方嫌疑人入狱登记照 mugshot 被用于配文描述正在执勤出警的警官，或正式外交/庭审场景被配以无关娱乐活动）。
+3. **核心可视动作与关键道具缺失矛盾**：配文直接描述画面正在呈现的核心主体动作或中心视觉物件（如“某人正在发表演讲”“某人正在观看视频监控屏幕上的远程证人作证”“手举奖杯庆祝”），但清晰构图的画面中根本不存在该核心主体/讲台/屏幕/关键道具，实为完全不同的远景开场秀、体育娱乐演出或无关会议。
+4. **标志性地标 / 场馆特征与明显昼夜冲突**：著名城市天际线轮廓、标志性政府或议会厅内部陈设（如特定桌布、标识、建筑外观）以及明显昼夜光照（纯黑深夜 vs 黄昏/白天）与配文声称地点或时间存在直接冲突。
+
+【严格防误报护栏（何时必须判定 `COMPATIBLE`）】：
+- **不因修辞或未入镜前因误判**：配文包含新闻惯用比喻、事件前因或背景交代（如“途中发生口角”“此前曾引发争议”），只要画面呈现的核心人物与主活动现场相容，必须判 `COMPATIBLE`。
+- **不对低知名度人物或模糊远景盲猜人脸**：若画面人物为普通民众/地方官员或处于侧脸/背影/人群中，只要性别、年龄段、族裔、服饰与场合均兼容，必须判 `COMPATIBLE`。
+- **不凭通用讲台/特写照臆测年份**：仅凭人物肖像或普通室内演讲难以证伪“近期/某年”等时间词时，只要外貌与身份不矛盾，必须判 `COMPATIBLE`。
 
 请严格输出纯 JSON（不要输出额外解释）：
 {
   "visual_verdict": "HARD_CONFLICT | COMPATIBLE",
   "confidence": 0.0~1.0之间的浮点数,
-  "checked_claims": ["逐条核验的关键视觉声称（如人物身份、地标建筑、场馆、昼夜/道具）"],
-  "key_findings": ["基于原图像素的具体客观发现，每条 15~50 字"],
+  "checked_claims": ["逐条核验的关键视觉声称（人物身份/拍摄形态/核心动作与道具/场馆与时代）"],
+  "key_findings": ["结合原图像素与首轮盲视观察的具体客观发现，每条 15~55 字"],
   "contradiction_summary": "若为 HARD_CONFLICT，一句话点明最确凿的像素矛盾；若为 COMPATIBLE 则留空字符串"
 }"""
 
@@ -90,10 +94,9 @@ class VisualAgent:
 
     async def verify_targeted(self, ctx: SharedContext) -> dict[str, Any]:
         """
-        V4.0 Round-2 Feedback: Targeted Pixel Re-Inspection.
-        Re-examines the raw photograph directly against the caption's concrete verifiable visual claims
-        (celebrity/character identity, ethnicity, iconic skyline/landmark/venue, attire/props/time-of-day)
-        without falling into single-model metaphorical over-interpretation.
+        V4.3 Round-2 Feedback: Contrastive Anti-Sycophancy Targeted Pixel Re-Inspection.
+        Anchors on the blind Round-1 observation while re-examining the raw photograph against
+        the caption's concrete verifiable visual claims.
         """
         t0 = time.perf_counter()
         if mllm_client.is_live_ready() and ctx.image_path and ctx.image_path.exists() and not ctx.visual_override:
@@ -101,13 +104,21 @@ class VisualAgent:
             entities = ctx.text_output.subject_entities if ctx.text_output else []
             loc = ctx.text_output.claimed_location if ctx.text_output else ""
             claimed_time = ctx.text_output.claimed_time if ctx.text_output else ""
+            blind_sum = ctx.visual_output.summary if ctx.visual_output else ""
+            blind_ent = ctx.visual_output.entities if ctx.visual_output else []
+            blind_ocr = ctx.visual_output.ocr_text if ctx.visual_output else []
             user_prompt = (
-                f"【待复核配文】：{ctx.caption}\n"
+                f"【第1轮盲视客观观察（未受配文污染的原始视觉记录）】：\n"
+                f"- 画面摘要：{blind_sum}\n"
+                f"- 实体与道具：{blind_ent}\n"
+                f"- 画面OCR：{blind_ocr}\n\n"
+                f"【待核验配文】：{ctx.caption}\n"
                 f"【配文声称主体】：{entities}\n"
                 f"【配文声称地点与时间】：{loc} / {claimed_time}\n"
-                f"【关键声明】：{claims}\n\n"
-                "请重新放大审视这张原图像素，核验画面中的人物面容/族裔/角色造型、标志性地标/场馆、昼夜光照与核心事件"
-                "是否与配文存在确凿像素级矛盾（HARD_CONFLICT）或基本兼容（COMPATIBLE），严格输出 JSON。"
+                f"【配文核心声明】：{claims}\n\n"
+                "请重新放大审视原图像素，对照第1轮盲视观察与配文声称，逐项核查人物身份/族裔/时代造型、"
+                "照片拍摄形态（如是否登记照）、核心可视动作与关键道具是否存在、以及标志性场馆/昼夜是否匹配。"
+                "严禁迁就配文强行附和；同时若无确凿硬矛盾或仅涉未入镜背景/修辞则判 COMPATIBLE。严格输出 JSON。"
             )
             try:
                 parsed, _ = await mllm_client.chat_json(
