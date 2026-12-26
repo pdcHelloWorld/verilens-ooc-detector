@@ -82,6 +82,8 @@ def jaccard(a: set[str], b: set[str]) -> float:
 
 
 def main(target_test_total: int = 200, target_kb_size: int = 3500) -> None:
+    from collections import Counter
+
     random.seed(202612)
     eval_path = DATA_DIR / "newsclippings_eval_subset.json"
     val_path = DATA_DIR / "newsclippings_val_subset.json"
@@ -92,10 +94,23 @@ def main(target_test_total: int = 200, target_kb_size: int = 3500) -> None:
 
     vn_list = json.loads((CACHE_DIR / "visualnews_data.json").read_text(encoding="utf-8"))
     vn_by_id = {int(r["id"]): r for r in vn_list}
-    nc_val = json.loads((RAW_NC_DIR / "val.json").read_text(encoding="utf-8"))["annotations"]
-    nc_test = json.loads((RAW_NC_DIR / "test.json").read_text(encoding="utf-8"))["annotations"]
+    nc_val_raw = json.loads((RAW_NC_DIR / "val.json").read_text(encoding="utf-8"))
+    nc_test_raw = json.loads((RAW_NC_DIR / "test.json").read_text(encoding="utf-8"))
+    nc_val = nc_val_raw["annotations"]
+    nc_test = nc_test_raw["annotations"]
+    src_ds_map: dict[str, str] = nc_test_raw.get("source_datasets", {})
 
-    # Step A: Expand test subset cleanly while preserving existing 60 verbatim
+    # Backfill official nc_subset metadata on existing 60 samples (without altering any sample or label)
+    ann_lookup: dict[tuple[int, int, bool], str] = {}
+    for ann in nc_test:
+        key = (int(ann["id"]), int(ann["image_id"]), bool(ann["falsified"]))
+        ann_lookup[key] = src_ds_map.get(str(ann.get("source_dataset", "")), "unknown")
+    for item in existing_test:
+        if not item.get("nc_subset"):
+            k = (int(item["visualnews_caption_id"]), int(item["visualnews_image_id"]), bool(item["label"]))
+            item["nc_subset"] = ann_lookup.get(k, "unknown")
+
+    # Step A: Expand test subset cleanly via unbiased uniform random sampling while preserving NC_TEST_001..060 verbatim
     cur_pos = sum(1 for x in existing_test if int(x["label"]) == 1)
     cur_neg = len(existing_test) - cur_pos
     need_pos = max(0, target_test_total // 2 - cur_pos)
@@ -103,8 +118,15 @@ def main(target_test_total: int = 200, target_kb_size: int = 3500) -> None:
     print(f"   Need additional: +{need_neg} pristine, +{need_pos} OOC to reach {target_test_total}")
 
     if need_pos > 0 or need_neg > 0:
-        used_cids = {int(x["visualnews_caption_id"]) for x in existing_test}
-        used_iids = {int(x["visualnews_image_id"]) for x in existing_test}
+        # Exclude ALL caption IDs, image IDs, and image paths already present in existing_test OR val_subset
+        seen_cids = {int(x["visualnews_caption_id"]) for x in existing_test + val_subset}
+        seen_iids = {int(x["visualnews_image_id"]) for x in existing_test + val_subset}
+        seen_paths: set[str] = set()
+        for x in existing_test + val_subset:
+            for vid in (int(x["visualnews_caption_id"]), int(x["visualnews_image_id"])):
+                rec = vn_by_id.get(vid)
+                if rec and rec.get("image_path"):
+                    seen_paths.add(normalize_vn_path(rec["image_path"]))
 
         needed_test_paths = set()
         for ann in nc_test:
@@ -121,43 +143,52 @@ def main(target_test_total: int = 200, target_kb_size: int = 3500) -> None:
                     path_to_shard_row[np_] = (shard, ridx)
         print(f"   Indexed {len(path_to_shard_row):,} test image paths across parquet shards.")
 
+        # Shuffle raw annotations BEFORE deduplicating so no ordering bias enters candidate selection
+        shuffled_anns = list(nc_test)
+        random.shuffle(shuffled_anns)
+
         pristine_pool, ooc_pool = [], []
-        seen_cids = set(used_cids)
-        for ann in nc_test:
+        for ann in shuffled_anns:
             cid, iid = int(ann["id"]), int(ann["image_id"])
-            if cid in seen_cids or iid in used_iids:
+            if cid in seen_cids or iid in seen_iids or cid in seen_iids or iid in seen_cids:
                 continue
             if cid not in vn_by_id or iid not in vn_by_id:
                 continue
             cap_rec, img_rec = vn_by_id[cid], vn_by_id[iid]
             np_ = normalize_vn_path(img_rec.get("image_path", ""))
-            if np_ not in path_to_shard_row:
+            if np_ not in path_to_shard_row or np_ in seen_paths:
                 continue
             cap = (cap_rec.get("caption") or "").strip()
             img_cap = (img_rec.get("caption") or "").strip()
             if len(cap) < 50 or len(cap) > 270 or len(img_cap) < 35:
                 continue
-            seen_cids.add(cid)
             item = {
                 "ann": ann,
                 "cap_rec": cap_rec,
                 "img_rec": img_rec,
                 "norm_path": np_,
-                "ent_cnt": len(extract_entity_keys(cap)),
+                "nc_subset": src_ds_map.get(str(ann.get("source_dataset", "")), "unknown"),
             }
-            if ann["falsified"]:
+            is_ooc = bool(ann["falsified"])
+            if is_ooc and len(ooc_pool) < need_pos:
                 ooc_pool.append(item)
-            else:
+                seen_cids.add(cid)
+                seen_iids.add(iid)
+                seen_paths.add(np_)
+            elif (not is_ooc) and len(pristine_pool) < need_neg:
                 pristine_pool.append(item)
-
-        random.shuffle(pristine_pool)
-        random.shuffle(ooc_pool)
-        pristine_pool.sort(key=lambda x: min(x["ent_cnt"], 8), reverse=True)
-        ooc_pool.sort(key=lambda x: min(x["ent_cnt"], 8), reverse=True)
+                seen_cids.add(cid)
+                seen_iids.add(iid)
+                seen_paths.add(np_)
+            if len(ooc_pool) >= need_pos and len(pristine_pool) >= need_neg:
+                break
 
         chosen_p = pristine_pool[:need_neg]
         chosen_f = ooc_pool[:need_pos]
-        print(f"   Candidate pools: pristine={len(pristine_pool)}, ooc={len(ooc_pool)} -> picked {len(chosen_p)}+{len(chosen_f)}")
+        assert len(chosen_p) == need_neg and len(chosen_f) == need_pos, (
+            f"Insufficient unbiased candidates: got {len(chosen_p)}/{need_neg} pristine, {len(chosen_f)}/{need_pos} OOC"
+        )
+        print(f"   Uniform random selection (seed=202612): +{len(chosen_p)} pristine, +{len(chosen_f)} OOC")
 
         interleaved = []
         for i in range(max(len(chosen_p), len(chosen_f))):
@@ -186,6 +217,7 @@ def main(target_test_total: int = 200, target_kb_size: int = 3500) -> None:
                     "data_split": "test",
                     "label": 1 if is_ooc else 0,
                     "ooc_type": "out_of_context" if is_ooc else "pristine",
+                    "nc_subset": it["nc_subset"],
                     "source": cap_rec.get("source", ""),
                     "topic": cap_rec.get("topic", ""),
                     "clip_similarity_score": round(float(ann.get("similarity_score", 0.0)), 4),
@@ -209,6 +241,18 @@ def main(target_test_total: int = 200, target_kb_size: int = 3500) -> None:
         existing_test.extend(new_records)
         eval_path.write_text(json.dumps(existing_test, ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"   Saved expanded test subset: {len(existing_test)} samples (pos={sum(x['label'] for x in existing_test)})")
+    else:
+        eval_path.write_text(json.dumps(existing_test, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    # Verify uniqueness: all 200 caption_ids & (caption_id, image_id) pairs unique; new 061..200 image_ids strictly unique
+    test_cids = [int(x["visualnews_caption_id"]) for x in existing_test]
+    test_pairs = [(int(x["visualnews_caption_id"]), int(x["visualnews_image_id"])) for x in existing_test]
+    new_iids = [int(x["visualnews_image_id"]) for x in existing_test[60:]]
+    old_iids = {int(x["visualnews_image_id"]) for x in existing_test[:60]}
+    assert len(set(test_cids)) == len(test_cids), f"Duplicate caption_ids in test set: {len(test_cids) - len(set(test_cids))}"
+    assert len(set(test_pairs)) == len(test_pairs), "Duplicate (caption_id, image_id) pairs in test set!"
+    assert len(set(new_iids)) == len(new_iids), f"Duplicate image_ids in new 061..200: {len(new_iids) - len(set(new_iids))}"
+    assert len(set(new_iids) & old_iids) == 0, "Image ID overlap between legacy 001..060 and new 061..200!"
 
     # Step B: Rebuild strictly anti-leakage 3,500-article VisualNews Train KB covering ALL test + val
     eval_all = existing_test + val_subset
@@ -257,21 +301,25 @@ def main(target_test_total: int = 200, target_kb_size: int = 3500) -> None:
         if len(cap) < 55 or len(cap) > 320:
             continue
         cl = cap.lower()
+        word_list = re.findall(r"[a-z0-9]+", cl)
         matched = False
-        for bg in target_bigrams:
-            if bg in cl:
-                if len(key_to_recs[bg]) < 25:
-                    key_to_recs[bg].append(rec)
+        if len(word_list) >= 2:
+            doc_bigrams = {f"{word_list[i]} {word_list[i+1]}" for i in range(len(word_list) - 1)}
+            bg_hits = doc_bigrams & target_bigrams
+            if bg_hits:
+                for bg in bg_hits:
+                    if len(key_to_recs[bg]) < 25:
+                        key_to_recs[bg].append(rec)
                 matched = True
         if not matched:
-            words = set(re.findall(r"[a-z0-9]{3,}", cl))
+            words = {w for w in word_list if len(w) >= 3}
             hits = words & target_singles
             if hits:
                 for tok in hits:
                     if len(key_to_recs[tok]) < 20:
                         key_to_recs[tok].append(rec)
                 matched = True
-        if not matched and len(bg_pool) < 6000 and rid % 17 == 0:
+        if not matched and len(bg_pool) < 8000 and rid % 17 == 0:
             bg_pool.append(rec)
 
     def is_near_dup(cap: str) -> bool:
@@ -285,7 +333,7 @@ def main(target_test_total: int = 200, target_kb_size: int = 3500) -> None:
 
     selected_by_id: dict[int, dict] = {}
     cov_counts: dict[str, int] = {}
-    per_sample_cap = 14  # 220 * ~14 ~= 3000 entity docs + ~500 diverse distractors = 3500
+    per_sample_cap = 13  # ~220 * 13 <= 2860 entity-related docs + >=640 diverse background distractors = 3500
     for sid, ck, ik in sample_entity_keys:
         added = 0
         ordered = (
@@ -300,16 +348,19 @@ def main(target_test_total: int = 200, target_kb_size: int = 3500) -> None:
                 if rid in selected_by_id:
                     added += 1
                     continue
+                if len(selected_by_id) >= target_kb_size:
+                    break
                 if is_near_dup(rec["caption"]):
                     continue
                 selected_by_id[rid] = rec
                 added += 1
                 if added >= per_sample_cap:
                     break
-            if added >= per_sample_cap:
+            if added >= per_sample_cap or len(selected_by_id) >= target_kb_size:
                 break
         cov_counts[sid] = added
 
+    entity_doc_count = len(selected_by_id)
     random.shuffle(bg_pool)
     for rec in bg_pool:
         if len(selected_by_id) >= target_kb_size:
@@ -320,8 +371,15 @@ def main(target_test_total: int = 200, target_kb_size: int = 3500) -> None:
         selected_by_id[rid] = rec
 
     kb_articles = []
+    kb_raw_ids: set[int] = set()
+    kb_norm_paths: set[str] = set()
     for rid, rec in sorted(selected_by_id.items()):
         assert rid not in forbidden_ids, f"LEAKAGE DETECTED: {rid}"
+        np_ = normalize_vn_path(rec.get("image_path", ""))
+        assert np_ not in forbidden_paths, f"IMAGE PATH LEAKAGE DETECTED: {np_}"
+        kb_raw_ids.add(rid)
+        if np_:
+            kb_norm_paths.add(np_)
         cap = (rec.get("caption") or "").strip()
         kb_articles.append(
             {
@@ -340,21 +398,48 @@ def main(target_test_total: int = 200, target_kb_size: int = 3500) -> None:
             }
         )
 
+    # Strict 6-way anti-leakage assertions (prefixed IDs + raw numeric IDs + full official val/test IDs + image paths)
+    eval_cap_raw_ids = {int(x["visualnews_caption_id"]) for x in eval_all}
+    eval_img_raw_ids = {int(x["visualnews_image_id"]) for x in eval_all}
     kb_art_ids = {x["id"] for x in kb_articles}
     kb_img_ids = {x["source_image_id"] for x in kb_articles}
     eval_art_ids = {x["article_id"] for x in eval_all}
     eval_img_ids = {x["image_id"] for x in eval_all}
-    assert len(kb_art_ids & eval_art_ids) == 0, "Article ID overlap!"
-    assert len(kb_img_ids & eval_img_ids) == 0, "Image ID overlap!"
+
+    assert len(kb_art_ids & eval_art_ids) == 0, "Prefixed article ID overlap!"
+    assert len(kb_img_ids & eval_img_ids) == 0, "Prefixed image ID overlap!"
+    assert len(kb_raw_ids & eval_cap_raw_ids) == 0, "Raw caption ID overlap!"
+    assert len(kb_raw_ids & eval_img_raw_ids) == 0, "Raw image ID overlap!"
+    assert len(kb_raw_ids & forbidden_ids) == 0, "Overlap with official NewsCLIPpings val/test pool!"
+    assert len(kb_norm_paths & forbidden_paths) == 0, "Normalized image path overlap!"
 
     out_kb = DATA_DIR / "visualnews_kb_train.json"
     out_kb.write_text(json.dumps(kb_articles, ensure_ascii=False, indent=2), encoding="utf-8")
     covered = sum(1 for v in cov_counts.values() if v >= 3)
+
+    # Composition summary
+    pos_cnt = sum(int(x["label"]) for x in existing_test)
+    neg_cnt = len(existing_test) - pos_cnt
+    subset_all = Counter(x.get("nc_subset", "unknown") for x in existing_test)
+    subset_ooc = Counter(x.get("nc_subset", "unknown") for x in existing_test if int(x["label"]) == 1)
+    subset_pri = Counter(x.get("nc_subset", "unknown") for x in existing_test if int(x["label"]) == 0)
+    outlet_all = Counter(x.get("source", "unknown") for x in existing_test)
+    kb_outlets = Counter(x.get("source_outlet", "unknown") for x in kb_articles)
+
     print(
-        f"4. DONE! test={len(existing_test)} (pos={sum(x['label'] for x in existing_test)}), "
-        f"val={len(val_subset)}, kb={len(kb_articles)} ({out_kb.stat().st_size/1024/1024:.2f} MB), "
-        f"covered(>=3)={covered}/{len(eval_all)}, art_overlap=0, img_overlap=0"
+        f"4. DONE! test={len(existing_test)} (OOC={pos_cnt}, Pristine={neg_cnt}), "
+        f"val={len(val_subset)}, kb={len(kb_articles)} (entity={entity_doc_count}, bg={len(kb_articles)-entity_doc_count}, "
+        f"{out_kb.stat().st_size/1024/1024:.2f} MB), covered(>=3)={covered}/{len(eval_all)}"
     )
+    print(
+        "   Anti-Leakage 6-Way Audit: prefixed_art=0, prefixed_img=0, raw_cap=0, raw_img=0, "
+        f"all_official_val_test({len(forbidden_ids):,})=0, image_paths=0, near_dup(>=0.70)=0 -> PASSED"
+    )
+    print(f"   Test nc_subset total: {dict(subset_all)}")
+    print(f"   Test nc_subset OOC  : {dict(subset_ooc)}")
+    print(f"   Test nc_subset Prist: {dict(subset_pri)}")
+    print(f"   Test outlets        : {dict(outlet_all)}")
+    print(f"   KB outlets          : {dict(kb_outlets)}")
 
 
 if __name__ == "__main__":

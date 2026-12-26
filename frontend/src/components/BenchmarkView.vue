@@ -4,9 +4,9 @@
     <div class="panel">
       <div class="bm-toolbar">
         <div>
-          <h2 class="bm-title">NewsCLIPpings 对比评测与三组消融实验（V4.0 · 60条全量均衡实测）</h2>
+          <h2 class="bm-title">NewsCLIPpings 对比评测与三组消融实验（V5.0 · 150条全量均衡实测）</h2>
           <p class="bm-sub">
-            全量基于官方 NewsCLIPpings 真图与 VisualNews 防同源泄漏训练集知识库，支持双通道跨模态反馈消融与论文三线表一键导出
+            全量基于官方 NewsCLIPpings 真图（200条测试池，150条1:1均衡实测归档）与 VisualNews 3,500 条防同源泄漏训练集知识库（deepseek-flash），支持论文三线表一键导出
           </p>
         </div>
         <div class="bm-controls">
@@ -40,10 +40,11 @@
           <label v-if="runMode === 'live_mllm'" class="inline-opt">
             <span>样本量</span>
             <select v-model.number="runSamples" class="select mini-select mono">
-              <option :value="10">10 条 (5+5)</option>
               <option :value="20">20 条 (10+10)</option>
-              <option :value="40">40 条 (20+20)</option>
-              <option :value="60">60 条 (30+30 全部)</option>
+              <option :value="60">60 条 (30+30)</option>
+              <option :value="120">120 条 (60+60)</option>
+              <option :value="150">150 条 (75+75 归档口径)</option>
+              <option :value="200">200 条 (100+100 测试池)</option>
             </select>
           </label>
           <label class="inline-opt">

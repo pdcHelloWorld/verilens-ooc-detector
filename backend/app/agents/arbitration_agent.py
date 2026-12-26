@@ -165,8 +165,13 @@ def _parse_live_arbitration(
         "INCONSISTENT": "脱离语境失实",
         "INSUFFICIENT_EVIDENCE": "证据不足待核",
     }
-    binary_label = int(parsed.get("binary_label", 1 if status == "INCONSISTENT" else 0))
-    binary_label = 1 if binary_label == 1 else 0
+    raw_bin = int(parsed.get("binary_label", 1 if status == "INCONSISTENT" else 0))
+    if status == "INCONSISTENT":
+        binary_label = 1
+    elif status == "CONSISTENT":
+        binary_label = 0
+    else:
+        binary_label = 1 if raw_bin == 1 else 0
     conf = float(parsed.get("confidence", 0.75))
     conf = max(0.0, min(1.0, conf))
 

@@ -93,60 +93,10 @@ def _extract_message_text(msg: Any) -> str:
     return (reasoning or "").strip()
 
 
-BIGMODEL_TEXT_ONLY_MODELS = {
-    "glm-4.7-flash",
-    "glm-4.7",
-    "glm-4.6",
-    "glm-4.5-flash",
-    "glm-4.5-air",
-    "glm-4.5-airx",
-    "glm-4.5",
-    "glm-4-flash",
-    "glm-4-plus",
-    "glm-4-air",
-}
-BIGMODEL_THINKING_PREFIXES = ("glm-4.7", "glm-4.6v", "glm-4.6", "glm-4.5", "glm-4.1v-thinking")
-
-
-def is_bigmodel_endpoint(api_base: str) -> bool:
-    return "open.bigmodel.cn" in (api_base or "").lower()
-
-
-def resolve_vision_model(model: str, api_base: str) -> str:
-    """
-    BigModel's glm-4.7-flash is text-only (input modality: text).
-    If a user enters a text-only GLM model in the vision slot for open.bigmodel.cn,
-    automatically route image calls to BigModel's free vision peer glm-4.6v-flash.
-    """
-    m = (model or "").strip()
-    if is_bigmodel_endpoint(api_base) and m.lower() in BIGMODEL_TEXT_ONLY_MODELS:
-        logger.warning(
-            "BigModel model '%s' is text-only and does not accept image inputs; "
-            "automatically routing vision call to free vision model 'glm-4.6v-flash'.",
-            m,
-        )
-        return "glm-4.6v-flash"
-    return m
-
-
-def build_provider_extra_body(
-    model: str,
-    api_base: str,
-    *,
-    enable_thinking: bool = True,
-) -> dict[str, Any] | None:
-    """Attach provider-specific extra parameters (e.g. BigModel GLM thinking mode)."""
-    m = (model or "").strip().lower()
-    if is_bigmodel_endpoint(api_base) and any(m.startswith(p) for p in BIGMODEL_THINKING_PREFIXES):
-        return {"thinking": {"type": "enabled" if enable_thinking else "disabled"}}
-    return None
-
-
 class MLLMClient:
     """
-    OpenAI-compatible MLLM client supporting custom Base URL & API Key (Zhipu BigModel
-    glm-4.7-flash / glm-4.6v-flash, MicuAPI deepseek-flash, OpenAI, DashScope/Qwen-VL,
-    OpenRouter, SiliconFlow, local Ollama/vLLM, etc.).
+    OpenAI-compatible MLLM client supporting custom Base URL & API Key (DeepSeek deepseek-flash,
+    OpenAI, DashScope/Qwen-VL, OpenRouter, SiliconFlow, local Ollama/vLLM, etc.).
     Fully compatible with reasoning/thinking models and strict JSON retry (up to AGENT_MAX_JSON_RETRIES=2).
     """
 
@@ -188,10 +138,7 @@ class MLLMClient:
         cfg = settings.runtime
         resolved_base = normalize_openai_base_url(cfg.mllm_api_base)
         client = self._build_client(api_base=resolved_base)
-        raw_model = cfg.mllm_vision_model if use_vision else cfg.mllm_text_model
-        model = resolve_vision_model(raw_model, resolved_base) if use_vision else raw_model
-        extra_body = build_provider_extra_body(model, resolved_base, enable_thinking=True)
-        effective_max_tokens = max(max_tokens, 8192) if extra_body else max_tokens
+        model = cfg.mllm_vision_model if use_vision else cfg.mllm_text_model
         max_retries = max(0, cfg.agent_max_json_retries)
 
         if use_vision and image_path is not None:
@@ -211,15 +158,12 @@ class MLLMClient:
         last_err: Exception | None = None
         for attempt in range(max_retries + 1):
             try:
-                kwargs: dict[str, Any] = {
-                    "model": model,
-                    "messages": messages,
-                    "temperature": temperature,
-                    "max_tokens": effective_max_tokens,
-                }
-                if extra_body:
-                    kwargs["extra_body"] = extra_body
-                resp = await client.chat.completions.create(**kwargs)
+                resp = await client.chat.completions.create(
+                    model=model,
+                    messages=messages,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                )
                 msg = resp.choices[0].message
                 raw = _extract_message_text(msg)
                 parsed = extract_json_object(raw)
@@ -258,18 +202,12 @@ class MLLMClient:
             }
         try:
             client = self._build_client(api_base=resolved_base, api_key=resolved_key)
-            extra_body = build_provider_extra_body(
-                resolved_model, resolved_base, enable_thinking=False
+            resp = await client.chat.completions.create(
+                model=resolved_model,
+                messages=[{"role": "user", "content": '请仅回复 JSON: {"status":"ok"}'}],
+                max_tokens=1024,
+                temperature=0.1,
             )
-            kwargs: dict[str, Any] = {
-                "model": resolved_model,
-                "messages": [{"role": "user", "content": '请仅回复 JSON: {"status":"ok"}'}],
-                "max_tokens": 1024,
-                "temperature": 0.1,
-            }
-            if extra_body:
-                kwargs["extra_body"] = extra_body
-            resp = await client.chat.completions.create(**kwargs)
             txt = _extract_message_text(resp.choices[0].message)
             return {
                 "ok": True,

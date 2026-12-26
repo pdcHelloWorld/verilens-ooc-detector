@@ -12,8 +12,8 @@ def test_health_and_pure_visualnews_anti_leakage():
         assert r.status_code == 200
         body = r.json()
         assert body["status"] == "ok"
-        assert body["version"] == "4.2.0"
-        assert body["kb_articles"] >= 3000
+        assert body["version"] == "5.0.0"
+        assert body["kb_articles"] >= 3500
         assert body["faiss_dim"] > 0
 
         st = client.get("/api/v1/knowledge/stats")
@@ -22,7 +22,8 @@ def test_health_and_pure_visualnews_anti_leakage():
         assert audit["anti_leakage_passed"] is True
         assert audit["article_id_overlap_count"] == 0
         assert audit["image_id_overlap_count"] == 0
-        assert audit["kb_visualnews_real_articles"] >= 3000
+        assert audit["raw_visualnews_id_overlap_count"] == 0
+        assert audit["kb_visualnews_real_articles"] >= 3500
 
 
 def test_pure_newsclippings_samples_and_compare():
@@ -173,26 +174,26 @@ def test_v4_visual_evidence_alignment_gate():
     assert "manhattan" in matched_ok
 
 
-def test_v41_bigmodel_preset_and_vision_guard():
-    from app.config import OPENAI_PROVIDER_PRESETS
-    from app.llm.client import build_provider_extra_body, resolve_vision_model
+def test_v5_deepseek_default_preset_and_arbitration_label_sync():
+    from app.agents.arbitration_agent import _parse_live_arbitration
+    from app.config import OPENAI_PROVIDER_PRESETS, RuntimeConfig
 
-    bm = OPENAI_PROVIDER_PRESETS[0]
-    assert bm["id"] == "bigmodel"
-    assert bm["api_base"] == "https://open.bigmodel.cn/api/paas/v4"
-    assert bm["vision_model"] == "glm-4.6v-flash"
-    assert bm["text_model"] == "glm-4.7-flash"
+    primary = OPENAI_PROVIDER_PRESETS[0]
+    assert primary["id"] == "micuapi"
+    assert primary["api_base"] == "https://www.micuapi.ai/v1"
+    assert primary["vision_model"] == "deepseek-flash"
+    assert primary["text_model"] == "deepseek-flash"
 
-    # Text-only glm-4.7-flash in vision slot must safely fall back to glm-4.6v-flash
-    assert resolve_vision_model("glm-4.7-flash", bm["api_base"]) == "glm-4.6v-flash"
-    assert resolve_vision_model("glm-4.6v-flash", bm["api_base"]) == "glm-4.6v-flash"
-    assert resolve_vision_model("deepseek-flash", "https://www.micuapi.ai/v1") == "deepseek-flash"
+    default_cfg = RuntimeConfig()
+    assert default_cfg.mllm_vision_model == "deepseek-flash"
+    assert default_cfg.mllm_text_model == "deepseek-flash"
 
-    # BigModel thinking extra_body enabled/disabled
-    assert build_provider_extra_body("glm-4.7-flash", bm["api_base"], enable_thinking=True) == {
-        "thinking": {"type": "enabled"}
-    }
-    assert build_provider_extra_body("glm-4.7-flash", bm["api_base"], enable_thinking=False) == {
-        "thinking": {"type": "disabled"}
-    }
-    assert build_provider_extra_body("deepseek-flash", "https://www.micuapi.ai/v1") is None
+    # Guard against LLM returning display_status=INCONSISTENT with mismatched binary_label=0
+    arb = _parse_live_arbitration(
+        {"display_status": "INCONSISTENT", "binary_label": 0, "confidence": 0.85, "verdict_summary": "conflict"},
+        valid_evidence_ids={"VN_TR_1"},
+        re_triggered=False,
+        rewritten_queries=[],
+    )
+    assert arb.display_status == "INCONSISTENT"
+    assert arb.binary_label == 1

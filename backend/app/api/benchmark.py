@@ -103,7 +103,7 @@ async def trigger_benchmark(
     if req.mode == "live_mllm":
         try:
             result = await run_live_newsclippings_benchmark(
-                max_samples=max(4, min(60, req.max_samples)),
+                max_samples=max(4, min(200, req.max_samples)),
                 threshold=req.similarity_threshold,
                 run_name=req.run_name,
             )

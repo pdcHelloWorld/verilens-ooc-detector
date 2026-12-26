@@ -397,7 +397,7 @@
                       第 2 轮视觉补检
                     </span>
                   </div>
-                  <div class="node-sub">3,000 条防泄漏 VisualNews 向量库 · 余弦 Top-5 召回</div>
+                  <div class="node-sub">3,500 条防泄漏 VisualNews 向量库 · 余弦 Top-5 召回</div>
                 </div>
                 <span class="node-status-dot" :class="nodes.retrieval_agent.status"></span>
               </div>

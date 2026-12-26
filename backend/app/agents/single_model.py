@@ -187,7 +187,9 @@ async def run_live_newsclippings_benchmark(
 
     async def save_cache():
         async with lock:
-            cache_path.write_text(json.dumps(cache, ensure_ascii=False, indent=2), encoding="utf-8")
+            tmp_p = cache_path.with_suffix(".json.tmp")
+            tmp_p.write_text(json.dumps(cache, ensure_ascii=False, indent=2), encoding="utf-8")
+            tmp_p.replace(cache_path)
 
     from app.agents.context import SharedContext
     from app.schemas import RetrievalAgentOutput, TextAgentOutput, VisualAgentOutput
@@ -386,8 +388,17 @@ async def run_live_newsclippings_benchmark(
                 cache[ckey] = entry
                 await save_cache()
 
+        nonlocal done_count
+        done_count += 1
+        if done_count % 10 == 0 or done_count == len(samples):
+            print(
+                f"   [Progress] {done_count}/{len(samples)} samples done "
+                f"(last={sid}, full={entry['full']['binary_label']}, label={sample['label']})",
+                flush=True,
+            )
         return entry
 
+    done_count = 0
     results = await asyncio.gather(*(eval_one(s) for s in samples))
     audit = kb_service.audit_anti_leakage()
     y_true = [int(s["label"]) for s in samples]
@@ -450,11 +461,12 @@ async def run_live_newsclippings_benchmark(
             }
         )
 
+    kb_total = int(audit.get("kb_total_articles", 3500))
     schemes = [
         {
             "key": "multi_agent_full",
-            "name": f"本文多智能体方案 V4.0（{model_tag}）",
-            "tag": "4-Agent + 3K RAG + 视觉侧单轮补检",
+            "name": f"本文多智能体方案 V5.0（{model_tag}）",
+            "tag": f"4-Agent + {kb_total:,} RAG + 双通道单轮反馈",
             **_compute_binary_metrics(y_true, preds_full),
             "hit_at_5": round((hit_full / n) * 100, 2) if n else 0.0,
             "insufficient_ratio": round((insuff_full / n) * 100, 2) if n else 0.0,
@@ -505,8 +517,8 @@ async def run_live_newsclippings_benchmark(
 
     output = {
         "id": str(uuid.uuid4()),
-        "run_name": run_name or f"V4.0 NewsCLIPpings 实测（{model_tag} · 3K防泄漏KB · {n}条均衡集）",
-        "dataset_name": f"NewsCLIPpings_Merged_Balanced_Real ({n} Samples · 3,000 VisualNews KB)",
+        "run_name": run_name or f"V5.0 NewsCLIPpings 实测（{model_tag} · {kb_total:,}条防泄漏KB · {n}条均衡集）",
+        "dataset_name": f"NewsCLIPpings_Merged_Balanced_Real ({n} Samples · {kb_total:,} VisualNews KB)",
         "model_name": model_tag,
         "evaluation_mode": "live_mllm",
         "sample_count": n,

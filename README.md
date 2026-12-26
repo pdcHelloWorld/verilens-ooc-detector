@@ -1,46 +1,41 @@
-# VeriLens · 基于多智能体的图文失实信息检测系统（V4.2）
+# VeriLens · 基于多智能体的图文失实信息检测系统（V5.0）
 
 > *A Multi-Agent System for Detecting Image-Text Inconsistency in Misinformation*
 
 ---
 
-## 一、系统简介与 V4.2 核心特性
+## 一、系统简介与 V5.0 核心特性
 
 本系统面向网络传播中隐蔽性极强的 **“图文不符 / 脱离语境（Out-of-Context, OOC）”** 失实信息（如旧图新用、异地事件嫁接、主体张冠李戴），实现了一套免微调、轻量化、可解释的 **“共享上下文 + 顺序主流程 + 双通道跨模态单轮反馈闭环”** 多智能体协同检测框架。
 
-**V4.2 / V4.1 / V4.0 迭代核心升级**：
-1. **交互式多智能体自由拖放工作台与 UI 动效升级（V4.2 新增）**：
-   - 左侧内置 **60 条官方 NewsCLIPpings 测试集素材库**（支持按「图片库 / 文本库 / 成对样例 / 自定义上传」切换与关键词/分类筛选），用户可自由将任意测试集新闻图片拖入 **`1. 视觉理解 Agent`**、将任意新闻配文拖入 **`2. 文本抽取 Agent`**，实现跨样本自由混搭（如一键「随机混搭 OOC」与「恢复原配对」）并实时查看节点内输入槽热替换反馈；
-   - 全面升级工作室布局与微交互动效：新增顶部 4 阶段流水线进度指示条、SVG 数据流粒子动效、节点拖放高亮与误投防呆提示、置信度与余弦相似度进度条、页面与弹窗平滑过渡动画及 V4 定向像素复核检查器。
-2. **内置智谱 BigModel 免费思考模型方案（V4.1）**：
-   - 系统默认节点与首个一键预设内置智谱 BigModel（`https://open.bigmodel.cn/api/paas/v4`），采用同系列免费组合 **`glm-4.6v-flash`（视觉理解）+ `glm-4.7-flash`（文本抽取与多智能体仲裁）**（共用同一 API Key）；
-   - 原生适配智谱 `thinking: {"type": "enabled"}` 深度思考参数、`reasoning_content` 提取与 8192 令牌预算，并对纯文本模型误填识图槽位提供自动回退至 `glm-4.6v-flash` 的防呆保护。
-3. **双通道跨模态单轮反馈闭环与反确认偏误裁决（V4.0）**：
-   - 首轮采用严格盲视视觉解析 + 配文要素抽取 + 配文侧 RAG 检索 + 首轮仲裁；当首轮检索为空或视觉对齐度 `< 0.20` 且置信度 `≤ 0.78` 时，触发 **视觉侧 RAG 补检 + 定向像素复核** 双通道闭环（60 条实测触发率 **35.0%**）；
-   - 显式隔离 `caption_side_round1` 与 `visual_side_round2` 证据角色，彻底消除确认偏误倒挂问题。
-4. **60 条全量均衡集配对控制消融实测与 3,000 条防同源泄漏 RAG 知识库**：
-   - 全系统完全基于官方 **NewsCLIPpings（Merged/Balanced）** 真实原图（60 条 1:1 均衡测试集）与 **VisualNews** 训练集语料（3,000 条，严格剔除 `val/test` 关联的 12,090 个 ID、图像路径及近重复句）运行，实现 **0 泄漏、100% Hit@5、0.00% 证据不足占比**，峰值内存稳定低于 Render 512MB 免费容器红线。
-5. **自定义 OpenAI 兼容 API 与同屏对照工作台**：
-   - 支持界面自由配置任意 OpenAI 兼容节点（智谱 BigModel / MicuAPI / 阿里云百炼 / OpenAI / SiliconFlow / OpenRouter / 本地 Ollama），提供 **单模型直判 vs 多智能体同屏对照** 与 **论文三线表 Markdown 一键导出**。
+**V5.0 迭代核心升级**：
+1. **200 条官方 NewsCLIPpings 测试池与 3,500 条六重防泄漏知识库**：
+   - 基于官方 **NewsCLIPpings（Merged/Balanced）** 真实新闻原图构建 200 条 1:1 均衡测试池（保留前 60 条基准样例，固定随机种子均匀无偏新增 140 条，覆盖全部 4 类官方错配子集 `semantics_clip_text_text`、`person_sbert_text_text`、`scene_resnet_place`、`semantics_clip_text_image`）；
+   - 重建 **3,500 条 VisualNews 训练集 RAG 知识库**，升级 `audit_anti_leakage()` 至六重防泄漏核验（前缀 ID、原始数字 ID、全部 12,090 个官方 val/test ID、归一化图像路径及 Jaccard≥0.70 近重复句全部 **0 重叠**），SQLite 冷启动峰值内存 **354.4 MB**（稳定低于 Render 512 MB 容器红线）。
+2. **统一 `deepseek-flash` 默认配置与状态/标签一致性修复**：
+   - 全部实验与系统默认配置统一为 OpenAI 兼容节点 **`deepseek-flash`**（支持任意 OpenAI 兼容中转站、阿里云百炼、OpenAI、SiliconFlow、OpenRouter 与本地 Ollama/vLLM 一键切换与持久化）；
+   - 修复仲裁解析中 `display_status` 与 `binary_label` 偶发不同步的工程缺陷。
+3. **交互式多智能体自由拖放工作台与可解释证据链**：
+   - 左侧内置真实 NewsCLIPpings 素材库（支持图片库 / 文本库 / 成对样例 / 自定义上传与关键词筛选），支持自由拖拽图片至 **`1. 视觉理解 Agent`**、拖拽配文至 **`2. 文本抽取 Agent`** 跨样本混搭；
+   - 实时 SSE 驱动的节点式流水线画布、三维一致性核验矩阵、证据编号高亮联动、单模型 vs 多智能体同屏对照及论文三线表 Markdown 一键导出。
 
 ---
 
-## 二、V4.0 真实 NewsCLIPpings 60 条全量五组实测结果
+## 二、V5.0 真实 NewsCLIPpings 150 条均衡集五组实测结果
 
-在 **60 条 1:1 均衡官方 NewsCLIPpings（Merged/Balanced）真实新闻原图**（30 Pristine + 30 OOC）+ **3,000 条严格防泄漏 VisualNews 知识库**（相似度阈值 `0.24`）上，使用同一基座模型（`deepseek-flash`）完成 5 组方案配对控制对比与消融实验（完整案例与证据链分析见 [`docs/LIVE_MLLM_BENCHMARK_REPORT.md`](docs/LIVE_MLLM_BENCHMARK_REPORT.md)）：
+在统一基座模型 **`deepseek-flash`**、**3,500 条六重防泄漏 VisualNews 知识库**（余弦相似度阈值 `0.24`）上，对 200 条均衡测试池开展全量五组配对控制实测（因中转站 API 余额耗尽于第 156/200 条停止，不挑样本、直接以最大连续 1:1 均衡前缀 **`NC_TEST_001`–`NC_TEST_150`（75 OOC + 75 Pristine，共 150 条）** 归档，原始数据留档于 `backend/data/archive/live_benchmark_v5_150samples.json`，详细分析见 [`docs/LIVE_MLLM_BENCHMARK_REPORT.md`](docs/LIVE_MLLM_BENCHMARK_REPORT.md)）：
 
-| 评测方案 | 架构配置 | Accuracy (%) | Precision (%) | Recall (%) | Macro-F1 (%) | Hit@5 (%) | 补检触发 (%) | 证据不足 (%) | 可解释证据链 |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **本文多智能体方案 V4.0** | **4-Agent + 3K RAG + 双通道单轮反馈** | **83.33** | **100.00** | **66.67** | **82.86** | **100.0** | **35.0** | **0.00** | **支持** |
-| 消融组 3：去单轮补检反馈 | w/o Feedback Loop | 81.67 | 100.00 | 63.33 | 81.03 | 100.0 | 0.0 | 0.00 | 支持 |
-| 消融组 2：去分步拆解 | w/o Decomposition | 78.33 | 94.74 | 60.00 | 77.58 | 98.3 | 0.0 | 1.67 | 无 |
-| 消融组 1：去外部 RAG | w/o RAG | 80.00 | 95.00 | 63.33 | 79.43 | 0.0 | 0.0 | 100.00 | 无 |
-| **核心基线：同基座单模型直判** | **Single-Model Direct** | **80.00** | **90.91** | **66.67** | **79.64** | **0.0** | **0.0** | **100.00** | **无** |
+| 评测方案 | 架构配置 | Accuracy (%) | Precision (%) | Recall (%) | Macro-F1 (%) | TP / TN / FP / FN | Hit@5 (%) | 补检触发 (%) | 证据不足 (%) | 可解释证据链 |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **本文多智能体方案 V5.0** | **4-Agent + 3.5K RAG + 双通道单轮反馈** | **80.67** | 83.82 | **76.00** | **80.62** | 57 / 64 / 11 / 18 | **100.0** | **26.0** | **0.00** | **支持** |
+| 消融组 3：去单轮补检反馈 | w/o Feedback Loop | 80.00 | 85.71 | 72.00 | 79.87 | 54 / 66 / 9 / 21 | 100.0 | 0.0 | 0.00 | 支持 |
+| 消融组 2：去分步拆解 | w/o Decomposition | 84.67 | 89.39 | 78.67 | 84.61 | 59 / 68 / 7 / 16 | 97.3 | 0.0 | 2.67 | 无 |
+| 消融组 1：去外部 RAG | w/o RAG | 82.67 | 87.69 | 76.00 | 82.59 | 57 / 67 / 8 / 18 | 0.0 | 0.0 | 100.00 | 无 |
+| **核心基线：同基座单模型直判** | **Single-Model Direct (`deepseek-flash`)** | **84.67** | **94.83** | 73.33 | **84.47** | 55 / 72 / 3 / 20 | **0.0** | **0.0** | **100.00** | **无** |
 
-> **关键实验结论（可直接用于毕业论文第 5 章）**：
-> 1. **整体最优且严格单调**：V4.0 完整多智能体方案在 60 条均衡集上达到 **83.33% Accuracy** 与 **82.86% Macro-F1**，全面领先全部 4 组基线与消融方案；较同基座单模型直判实现 **Accuracy +3.33%、Macro-F1 +3.22%、Precision +9.09%（100.00% vs 90.91%，30/30 真实图文零误报）**，同时提供 100% 可追溯的外部档案证据链。
-> 2. **双通道单轮反馈有效提升召回**：相比消融组 3（w/o Feedback Loop），V4.0 在 35.0% 的低视觉对齐疑难样本上触发「RAG 视觉补检 + 像素定向复核」，将 **Accuracy 提升 +1.66%（81.67% → 83.33%）**、**Macro-F1 提升 +1.83%（81.03% → 82.86%）**、**Recall 提升 +3.34%（63.33% → 66.67%）** 且保持 0 误报（如 `NC_TEST_014` 成功揪出非曼哈顿夜景错位）。
-> 3. **反确认偏误与分步拆解的必要性**：引入反确认偏误裁决后，完整方案较消融组 1（w/o RAG）反超 **+3.33% Acc / +3.43% F1**；而消融组 2（w/o Decomposition）直接把原始配文检索结果塞给单模型反而跌至 **78.33% Acc / 77.58% F1**，从反面实证了“视觉-文本独立拆解”的架构价值。
+> **关键实验结论（如实分析）**：
+> 1. **召回率与可解释性优势**：在 150 条均衡集上，多智能体方案达到 **76.00% Recall**（高于单模型直判的 **73.33%**，+2.67%）与 **100.0% 外部证据命中率（Hit@5）**，全程输出结构化三维核验矩阵与档案溯源；相比去反馈消融组（Recall 72.00% / Macro-F1 79.87%），双通道单轮反馈闭环在 **26.0%** 的疑难样本上触发像素复核与视觉补检，实现 **Recall +4.00%、Macro-F1 +0.75%** 的稳定正向增益。
+> 2. **完整版整体 Acc/F1 低于单模型基线的根因（FP=11 vs FP=3）**：扩大样本至 150 条后真实暴露了“盲视视觉信息瓶颈”——第 1 轮盲视解析在不看配文时偶发低把握名人误认或小字 OCR 误读（占 11 例误报中的 9 例），而纯文本仲裁节点无法直接回看原图，且单向门控仅复核首轮判“一致”的样本、未对首轮判“失实”样本回查原图，导致误报高于同时看图看文的单模型直判。该实证发现直接指明了后续“禁止低把握盲视猜名 + 双向像素复核门控”的架构迭代方向。
 
 ---
 
@@ -52,47 +47,46 @@ ooc-detector/
 ├── docker-compose.yml                     # 一键拉起 VeriLens + MySQL 8.0
 ├── render.yaml                            # Render 免费云服务 Blueprint 部署配置
 ├── docs/
-│   └── LIVE_MLLM_BENCHMARK_REPORT.md      # V4.0 真实 NewsCLIPpings 60条五组实测报告
+│   └── LIVE_MLLM_BENCHMARK_REPORT.md      # V5.0 真实 NewsCLIPpings 150条五组实测与归因报告
 ├── backend/
 │   ├── requirements.txt                   # Python 依赖清单
-│   ├── .env.example                       # 环境变量配置模板
+│   ├── .env.example                       # 环境变量配置模板（默认 deepseek-flash）
 │   ├── sql/init_mysql.sql                 # MySQL 8.0 建表脚本
 │   ├── app/
-│   │   ├── main.py                        # FastAPI V4.0 主入口（含前端 SPA 挂载）
+│   │   ├── main.py                        # FastAPI V5.0 主入口（含前端 SPA 挂载）
 │   │   ├── config.py                      # 运行时配置与数据库持久化管理
 │   │   ├── database.py                    # SQLAlchemy 连接层（优先 MySQL，自动回退 SQLite）
 │   │   ├── models.py                      # ORM 数据表定义
 │   │   ├── schemas.py                     # Agent JSON 契约与 API 模型
 │   │   ├── llm/
-│   │   │   ├── client.py                  # OpenAI 兼容 MLLM 客户端（思考模型兼容 + 4096 预算 + JSON 重试）
+│   │   │   ├── client.py                  # OpenAI 兼容 MLLM 客户端（思考模型兼容 + JSON 重试）
 │   │   │   └── simulator.py               # 免 Key 离线轻量兜底引擎
 │   │   ├── rag/
 │   │   │   ├── vectorizer.py              # 英文实体加权 + 96维 LSA 混合 FAISS 索引
-│   │   │   └── knowledge_base.py          # 防同源泄漏 VisualNews 知识库服务
-│   │   ├── agents/                        # 四类 Agent、V4.0 双通道编排引擎与配对消融评测引擎
+│   │   │   └── knowledge_base.py          # 3,500 条六重防同源泄漏 VisualNews 知识库服务
+│   │   ├── agents/                        # 四类 Agent、双通道编排引擎与配对消融评测引擎
 │   │   └── api/                           # 检测、同屏对比、SSE 流、知识库、评测与配置路由
 │   ├── data/
-│   │   ├── visualnews_kb_train.json       # 3,000 条严格防泄漏 VisualNews 训练集知识库
-│   │   ├── newsclippings_eval_subset.json # 60 条官方 NewsCLIPpings 测试子集
+│   │   ├── visualnews_kb_train.json       # 3,500 条严格防泄漏 VisualNews 训练集知识库
+│   │   ├── newsclippings_eval_subset.json # 200 条官方 NewsCLIPpings 均衡测试池
 │   │   ├── newsclippings_val_subset.json  # 20 条官方 NewsCLIPpings 验证子集
-│   │   ├── live_benchmark_latest.json     # V4.0 60条真实实测结果快照（供冷启动看板加载）
-│   │   └── newsclippings_images/          # 80 张官方 NewsCLIPpings 真实新闻原图
+│   │   ├── live_benchmark_latest.json     # V5.0 150条真实实测结果快照（供冷启动看板加载）
+│   │   ├── archive/                       # V4.0/V4.3/V5.0 原始实验结果留档
+│   │   └── newsclippings_images/          # 220 张官方 NewsCLIPpings 真实新闻原图
 │   ├── scripts/
-│   │   ├── curate_newsclippings_subset.py # NewsCLIPpings 子集抽样脚本
-│   │   ├── build_v3_visualnews_kb.py      # 实体均衡防泄漏 VisualNews 知识库构建脚本
-│   │   ├── build_anti_leakage_kb.py       # 通用 VisualNews 防泄漏 ID 核查脚本
-│   │   └── run_live_mllm_benchmark.py     # 真实 MLLM 60条五组配对消融脚本（支持断点缓存）
+│   │   ├── expand_eval_and_kb.py          # 200 条均衡测试池与 3,500 条六重防泄漏 KB 构建脚本
+│   │   └── run_live_mllm_benchmark.py     # 真实 MLLM 五组配对消融脚本（支持原子断点续跑）
 │   └── tests/
-│       └── test_api_and_agents.py         # Pytest V4.0 集成与单测套件
-└── frontend/                              # Vue 3 + Vite + Vanilla CSS（类 Coze/Dify 工作台）
+│       └── test_api_and_agents.py         # Pytest V5.0 集成与单测套件
+└── frontend/                              # Vue 3 + Vite + Vanilla CSS（交互式多智能体工作台）
     └── src/components/
-        ├── DetectionWorkspace.vue         # 三栏送检工作台 + 单模型/多智能体同屏对照
-        ├── WorkflowCanvas.vue             # 节点式实时工作流画布与单轮补检反馈动效
+        ├── DetectionWorkspace.vue         # 自由拖放混搭工作台 + 单模型/多智能体同屏对照
+        ├── WorkflowCanvas.vue             # 节点式实时工作流画布与双通道单轮反馈动效
         ├── EvidenceChainPanel.vue         # 三维度核验矩阵与证据编号联动溯源面板
-        ├── KnowledgeBaseView.vue          # 3,000 条防泄漏 RAG 知识库与 FAISS 召回调试台
-        ├── BenchmarkView.vue              # 五组对比看板、混淆矩阵与论文三线表导出
+        ├── KnowledgeBaseView.vue          # 3,500 条防泄漏 RAG 知识库与 FAISS 召回调试台
+        ├── BenchmarkView.vue              # 150 条五组对比看板、混淆矩阵与论文三线表导出
         ├── HistoryView.vue                # 检测历史归档与证据链一键回放
-        └── SettingsModal.vue              # 自定义 OpenAI 兼容 API 节点与 RAG 参数配置
+        └── SettingsModal.vue              # OpenAI 兼容 API 节点（默认 deepseek-flash）与参数配置
 ```
 
 ---
@@ -100,11 +94,12 @@ ooc-detector/
 ## 四、快速启动与部署
 
 ### 方式 A：Render 一键免费部署
-仓库已配置 `Dockerfile` 与 `render.yaml`。推送至 `main` 分支后在 Render 自动触发部署；如需线上默认直连自定义 MLLM API，请在 Render 控制台 **Environment** 面板中设置环境变量（切勿将密钥提交至仓库）：
+仓库已配置 `Dockerfile` 与 `render.yaml`。推送至 `main` 分支后触发部署；如需线上默认直连 `deepseek-flash` 或其他 OpenAI 兼容 MLLM API，请在 Render 控制台 **Environment** 面板中设置环境变量（切勿将密钥提交至仓库）：
 - `LLM_MODE=live_mllm`
-- `MLLM_API_BASE=https://your-openai-compatible-endpoint/v1`
+- `MLLM_API_BASE=https://www.micuapi.ai/v1`
 - `MLLM_API_KEY=your-api-key`
-- `MLLM_VISION_MODEL=...` / `MLLM_TEXT_MODEL=...`
+- `MLLM_VISION_MODEL=deepseek-flash`
+- `MLLM_TEXT_MODEL=deepseek-flash`
 
 ### 方式 B：Docker Compose 一键部署（含 MySQL 8.0）
 ```bash
@@ -118,8 +113,8 @@ cp .env.example .env
 pip install -r requirements.txt
 uvicorn app.main:app --host 0.0.0.0 --port 8000
 
-# 运行 60 条全量真实 MLLM 五组配对对比与消融实验（带断点缓存）
-python3 scripts/run_live_mllm_benchmark.py --samples 60 --threshold 0.24 --concurrency 6
+# 运行真实 MLLM 五组配对对比与消融实验（支持原子断点缓存）
+python3 scripts/run_live_mllm_benchmark.py --samples 150 --threshold 0.24 --concurrency 8 --cache-namespace v5_200
 
 # 运行后端集成测试
 pytest -v

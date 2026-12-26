@@ -1,0 +1,302 @@
+{
+  "id": "bd4f09de-4000-4998-9ec2-8a8f202465f2",
+  "run_name": "V5.0 NewsCLIPpings 150条全量均衡实测（deepseek-flash · 3,500条防泄漏KB）",
+  "dataset_name": "NewsCLIPpings_Merged_Balanced_Real (150 Balanced Evaluated / 200 Curated · 3,500 VisualNews KB)",
+  "model_name": "deepseek-flash",
+  "evaluation_mode": "live_mllm",
+  "sample_count": 150,
+  "positive_count": 75,
+  "negative_count": 75,
+  "similarity_threshold": 0.24,
+  "anti_leakage_audit": {
+    "kb_total_articles": 3500,
+    "kb_visualnews_real_articles": 3500,
+    "faiss_vector_dim": 96,
+    "eval_total_samples": 220,
+    "article_id_overlap_count": 0,
+    "image_id_overlap_count": 0,
+    "raw_visualnews_id_overlap_count": 0,
+    "non_train_entries_count": 0,
+    "anti_leakage_passed": true,
+    "similarity_threshold": 0.24,
+    "top_k": 5
+  },
+  "sample_composition": {
+    "evaluated_balanced_samples": 150,
+    "curated_pool_samples": 200,
+    "cache_completed_samples": 156,
+    "cache_namespace": "v5_200",
+    "stop_reason": "API relay balance exhausted (HTTP 403) after 156/200 samples; largest 1:1 balanced contiguous prefix (NC_TEST_001..NC_TEST_150, 75 OOC + 75 Pristine) archived without re-sampling.",
+    "nc_subset_total": {
+      "semantics_clip_text_text": 44,
+      "person_sbert_text_text": 47,
+      "semantics_clip_text_image": 28,
+      "scene_resnet_place": 31
+    },
+    "nc_subset_ooc": {
+      "semantics_clip_text_text": 19,
+      "person_sbert_text_text": 19,
+      "scene_resnet_place": 19,
+      "semantics_clip_text_image": 18
+    },
+    "nc_subset_pristine": {
+      "semantics_clip_text_text": 25,
+      "semantics_clip_text_image": 10,
+      "person_sbert_text_text": 28,
+      "scene_resnet_place": 12
+    },
+    "outlets": {
+      "washington_post": 69,
+      "guardian": 19,
+      "usa_today": 59,
+      "bbc": 3
+    }
+  },
+  "schemes": [
+    {
+      "key": "multi_agent_full",
+      "name": "本文多智能体方案 V5.0（deepseek-flash）",
+      "tag": "4-Agent + 3,500 RAG + 双通道单轮反馈",
+      "accuracy": 80.67,
+      "precision": 83.82,
+      "recall": 76.0,
+      "macro_f1": 80.62,
+      "tp": 57,
+      "tn": 64,
+      "fp": 11,
+      "fn": 18,
+      "hit_at_5": 100.0,
+      "insufficient_ratio": 0.0,
+      "feedback_trigger_rate": 26.0,
+      "explainable": true
+    },
+    {
+      "key": "ablation_no_feedback",
+      "name": "消融组3：去单轮补检反馈",
+      "tag": "w/o Feedback Loop",
+      "accuracy": 80.0,
+      "precision": 85.71,
+      "recall": 72.0,
+      "macro_f1": 79.87,
+      "tp": 54,
+      "tn": 66,
+      "fp": 9,
+      "fn": 21,
+      "hit_at_5": 100.0,
+      "insufficient_ratio": 0.0,
+      "feedback_trigger_rate": 0.0,
+      "explainable": true
+    },
+    {
+      "key": "ablation_no_decomp",
+      "name": "消融组2：去分步拆解",
+      "tag": "w/o Decomposition",
+      "accuracy": 84.67,
+      "precision": 89.39,
+      "recall": 78.67,
+      "macro_f1": 84.61,
+      "tp": 59,
+      "tn": 68,
+      "fp": 7,
+      "fn": 16,
+      "hit_at_5": 97.33,
+      "insufficient_ratio": 2.67,
+      "feedback_trigger_rate": 0.0,
+      "explainable": false
+    },
+    {
+      "key": "ablation_no_rag",
+      "name": "消融组1：去外部 RAG",
+      "tag": "w/o RAG",
+      "accuracy": 82.67,
+      "precision": 87.69,
+      "recall": 76.0,
+      "macro_f1": 82.59,
+      "tp": 57,
+      "tn": 67,
+      "fp": 8,
+      "fn": 18,
+      "hit_at_5": 0.0,
+      "insufficient_ratio": 100.0,
+      "feedback_trigger_rate": 0.0,
+      "explainable": false
+    },
+    {
+      "key": "single_model_baseline",
+      "name": "核心基线：同基座单模型直判（deepseek-flash）",
+      "tag": "Single-Model Direct",
+      "accuracy": 84.67,
+      "precision": 94.83,
+      "recall": 73.33,
+      "macro_f1": 84.47,
+      "tp": 55,
+      "tn": 72,
+      "fp": 3,
+      "fn": 20,
+      "hit_at_5": 0.0,
+      "insufficient_ratio": 100.0,
+      "feedback_trigger_rate": 0.0,
+      "explainable": false
+    }
+  ],
+  "case_studies": [
+    {
+      "sample_id": "NC_TEST_080",
+      "ooc_type": "NewsCLIPpings (washington_post · out_of_context · person_sbert_text_text)",
+      "image_url": "/static/newsclippings/nc_test_080_196692.jpg",
+      "caption": "Clinton takes selfies with voters as New Hampshire polls open",
+      "ground_truth": "脱离语境失实 (OOC)",
+      "single_model": {
+        "prediction": "图文一致",
+        "correct": false,
+        "explanation": "图中可见一名金发女性被安保和举手机的选民簇拥，呈现与选民自拍场景，与配文所述克林顿在新罕布什尔州与选民互动基本吻合。画面中的特朗普标语可能为现场反对者，尚不足以证明图文不符或脱离语境。"
+      },
+      "ablation_no_feedback": {
+        "prediction": "图文一致",
+        "correct": false,
+        "cited_evidences": [
+          "VN_TR_44732",
+          "VN_TR_41488"
+        ],
+        "explanation": "画面显示户外白天密集人群举智能手机朝同一方向拍摄、前景有安保人员，并出现Clinton竞选口号“LOVE Trumps Hate”标语，与“Clinton在新罕布什尔州投票日与选民自拍”的语境吻合且无硬性矛盾；第1轮证据VN_TR_44732、VN_TR_41488仅作Clinton在新罕布什尔州竞选背景，不能单独证明本图，综合判为图文一致。"
+      },
+      "multi_agent_full": {
+        "prediction": "脱离语境失实",
+        "correct": true,
+        "re_retrieval_triggered": true,
+        "rewritten_queries": [
+          "\"LOVE Trumps Hate\" sign \"USA\" placard small American flags crowd smartphones sunglasses casual clothing white circular satellite dish",
+          "crowd raising smartphones toward left foreground man in dark suit back to camera woman holding baby outdoor fenced lawn green trees white circular dish high platform"
+        ],
+        "cited_evidences": [
+          "VN_TR_44732",
+          "VN_TR_41488"
+        ],
+        "explanation": "配文称画面为 Clinton 在 New Hampshire 投票站开放时与选民自拍合影，但像素显示仅是从人群后方拍摄的户外大型集会远景（人群背对镜头举手机朝左前方舞台、白底“LOVE Trumps Hate”与红底“USA”标语、美国国旗、背景卫星天线/媒体高台），画面中完全不见 Clinton 本人，也无任何自拍合影动作，属典型的真实配文搭配另一场合历史照片的脱离语境失实，第2轮定向复核 HARD_CONFLICT（置信度0.8）与 VN_TR_44732、VN_TR_41488 等仅证明配文人物/事件真实存在的 caption_side 证据均不改变该结论。"
+      }
+    },
+    {
+      "sample_id": "NC_TEST_138",
+      "ooc_type": "NewsCLIPpings (washington_post · out_of_context · semantics_clip_text_image)",
+      "image_url": "/static/newsclippings/nc_test_138_123618.jpg",
+      "caption": "Alfred Morris scrambles to recover a missed connection with Robert Griffin III Morris fell on the fumbled pitch for an early safety",
+      "ground_truth": "脱离语境失实 (OOC)",
+      "single_model": {
+        "prediction": "图文一致",
+        "correct": false,
+        "explanation": "图片显示红皮队与布朗队球员在端区附近混战争抢地上球，场景与配文所述红皮进攻配合失误、Morris倒地护球造成安全分相符；两队球衣和对抗情境均无明显矛盾，未见脱离语境迹象。"
+      },
+      "ablation_no_feedback": {
+        "prediction": "图文一致",
+        "correct": false,
+        "cited_evidences": [
+          "VN_TR_73046",
+          "VN_TR_77376",
+          "VN_TR_67822",
+          "VN_TR_48705"
+        ],
+        "explanation": "画面为华盛顿红皮队（栗色球衣金色裤子）与克利夫兰布朗队（白球衣橙色头盔）在室外日间橄榄球场的拼抢现场，一名红皮队球员怀抱橄榄球被擒抱且下方多名球员倒地纠缠，与配文所述红皮队Alfred Morris/Robert Griffin III 失误掉球后扑抢的混战情节在球队配色、运动项目与场景类型上均兼容；第1轮配文侧证据（VN_TR_73046、VN_TR_77376、VN_TR_67822、VN_TR_48705）证实红皮队Morris持球跑动及该队赛事语境真实存在，但未提供第2轮纯视觉侧反证，亦无定向像素复核给出硬矛盾，故在反误报原则下判为图文一致。"
+      },
+      "multi_agent_full": {
+        "prediction": "脱离语境失实",
+        "correct": true,
+        "re_retrieval_triggered": true,
+        "rewritten_queries": [
+          "American football game maroon gold uniform gold helmet player carrying ball tackled by white jersey orange helmet defender BROWNS pants number 64 31 stadium crowd daylight",
+          "outdoor football field pileup tackle ball carrier surrounded by players green grass crowded stadium stands daytime natural light"
+        ],
+        "cited_evidences": [
+          "VN_TR_77376",
+          "VN_TR_73046",
+          "VN_TR_39847",
+          "VN_TR_111866",
+          "VN_TR_1169923",
+          "VN_TR_1251642"
+        ],
+        "explanation": "配文称Alfred Morris（红皮46号）扑抢与Robert Griffin III交递失误后的掉球形成early safety，但画面中央实为红皮31号球员将橄榄球紧抱胸腹前被布朗队橙盔防守者擒抱的常规中场对抗，既无松散掉球与Morris扑救动作，也无端区/安全分关键要素；定向像素复核给出HARD_CONFLICT（0.86），第1轮配文侧证据（VN_TR_77376、VN_TR_73046）仅能证明Morris确为红皮跑卫，不能证明本图即该事件，第2轮视觉侧补检（VN_TR_39847、VN_TR_111866、VN_TR_1169923、VN_TR_1251642）亦无任何支持该场次/该动作的档案，故判为脱离语境失实。"
+      }
+    },
+    {
+      "sample_id": "NC_TEST_014",
+      "ooc_type": "NewsCLIPpings (washington_post · out_of_context · scene_resnet_place)",
+      "image_url": "/static/newsclippings/nc_test_014_54840.jpg",
+      "caption": "The Manhattan skyline photographed from Brooklyn Bridge Park shines in the dusk sky Thursday May 14 2015 in New York",
+      "ground_truth": "脱离语境失实 (OOC)",
+      "single_model": {
+        "prediction": "脱离语境失实",
+        "correct": true,
+        "explanation": "配文称纽约曼哈顿天际线、布鲁克林大桥公园视角，但图中是低矮滨水楼群与中央细长蓝色尖塔，缺少世贸一号楼、帝国大厦等曼哈顿标志，也不见东河与大桥，更像中东某城市夜景，图文明显不符。"
+      },
+      "ablation_no_feedback": {
+        "prediction": "图文一致",
+        "correct": false,
+        "cited_evidences": [
+          "VN_TR_156810",
+          "VN_TR_141349",
+          "VN_TR_47981",
+          "VN_TR_134297",
+          "VN_TR_158587"
+        ],
+        "explanation": "画面客观呈现隔水平视的现代高层建筑群夜景与灯光倒影，与配文“从布鲁克林大桥公园拍摄的曼哈顿天际线”所述主体与取景形态吻合，无可识别的人物、标识或场景冲突；检索到的证据（VN_TR_156810、VN_TR_141349、VN_TR_47981、VN_TR_134297、VN_TR_158587）均为配文侧且主题无关，既不佐证也不构成反证。"
+      },
+      "multi_agent_full": {
+        "prediction": "脱离语境失实",
+        "correct": true,
+        "re_retrieval_triggered": true,
+        "rewritten_queries": [
+          "nighttime modern city waterfront skyline long exposure reflecting lights on calm water, slender central skyscraper with vertical blue illumination, left curved white LED-lit high-rise facade, rectangular towers with white and warm yellow lights, no visible signage or flags",
+          "dark clear night sky over water, distant modern high-rise skyline mirrored in still water, symmetrical long-exposure architectural light reflections, empty waterfront promenade scene, no people or vehicles"
+        ],
+        "cited_evidences": [
+          "VN_TR_1453075",
+          "VN_TR_561374",
+          "VN_TR_156810",
+          "VN_TR_141349",
+          "VN_TR_47981",
+          "VN_TR_134297",
+          "VN_TR_158587"
+        ],
+        "explanation": "第1轮盲视画面解析与第2轮对抗式像素复核一致显示：画面为纯黑深夜晴空下、平静水面清晰倒影的稀疏滨水天际线长曝光，中央为一座极细长竖向蓝光高塔、左侧为单弧白色灯带高楼，缺乏曼哈顿下城/中城密集簇群天际线及布鲁克林大桥公园视角的桥梁与金融区轮廓特征，且纯黑深夜光照与配文所称\"dusk sky（黄昏天空）\"直接矛盾；第2轮纯视觉侧补检（VN_TR_1453075、VN_TR_561374）未召回任何可佐证该场景的清档，第1轮配文侧证据（VN_TR_156810 等）仅为\"曼哈顿\"地名共现的无关事件，无法证明本图即为2015年5月14日布鲁克林大桥公园所摄曼哈顿天际线，故判定为脱离语境失实。"
+      }
+    },
+    {
+      "sample_id": "NC_TEST_008",
+      "ooc_type": "NewsCLIPpings (guardian · out_of_context · semantics_clip_text_text)",
+      "image_url": "/static/newsclippings/nc_test_008_123530.jpg",
+      "caption": "Randall Park playing Kim Jungun in the film The Interview which has sparked suspicions that the destructive attack on Sony Pictures was instigated by North Korea",
+      "ground_truth": "脱离语境失实 (OOC)",
+      "single_model": {
+        "prediction": "图文一致",
+        "correct": false,
+        "explanation": "图片中为兰德尔·朴在电影《采访》中饰演金正恩的剧照，灰西装红领结及蓝色汽车场景与配文相符；配文所述索尼影业遭攻击疑由朝鲜指使亦与该片引发的争议背景一致，未见图文不符或脱离语境失实。"
+      },
+      "ablation_no_feedback": {
+        "prediction": "脱离语境失实",
+        "correct": true,
+        "cited_evidences": [
+          "VN_TR_688813",
+          "VN_TR_1274553",
+          "VN_TR_529282",
+          "VN_TR_72457",
+          "VN_TR_937228"
+        ],
+        "explanation": "配文声称画面为 Randall Park 在《The Interview》中饰演金正恩的剧照，但画面实为一名中年白人男性身穿灰西装配红领结（标志性的 Pee-wee Herman 造型）坐在蓝色复古轿车内，族裔与角色造型均与韩裔演员 Randall Park 饰演的金正恩明显矛盾，属配文真实但套用他片画面的脱离语境失实，检索到的证据 VN_TR_688813、VN_TR_1274553、VN_TR_529282、VN_TR_72457、VN_TR_937228 均仅为配文侧文字确认，无一可证明当前画面即该片剧照。"
+      },
+      "multi_agent_full": {
+        "prediction": "脱离语境失实",
+        "correct": true,
+        "re_retrieval_triggered": false,
+        "rewritten_queries": [],
+        "cited_evidences": [
+          "VN_TR_688813",
+          "VN_TR_1274553",
+          "VN_TR_529282",
+          "VN_TR_72457",
+          "VN_TR_937228"
+        ],
+        "explanation": "配文声称画面为 Randall Park 在《The Interview》中饰演金正恩的剧照，但画面实为一名中年白人男性身穿灰西装配红领结（标志性的 Pee-wee Herman 造型）坐在蓝色复古轿车内，族裔与角色造型均与韩裔演员 Randall Park 饰演的金正恩明显矛盾，属配文真实但套用他片画面的脱离语境失实，检索到的证据 VN_TR_688813、VN_TR_1274553、VN_TR_529282、VN_TR_72457、VN_TR_937228 均仅为配文侧文字确认，无一可证明当前画面即该片剧照。"
+      }
+    }
+  ],
+  "created_at": "2026-12-26T02:53:03.400655"
+}

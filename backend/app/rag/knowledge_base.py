@@ -48,12 +48,33 @@ class KnowledgeBaseService:
                 db.commit()
                 logger.info("Removed %d legacy V1 synthetic KB entries.", deleted)
 
-            seed_items = self._load_seed_files()
+            seed_items = [
+                item for item in self._load_seed_files() if item.get("data_split", "train") == "train"
+            ]
+            seed_ids = {item["id"] for item in seed_items}
+
+            # Reconcile VisualNews_Train_Real rows when visualnews_kb_train.json is rebuilt (e.g., 3000 -> 3500)
+            if seed_ids:
+                stale_ids = [
+                    r[0]
+                    for r in db.query(KnowledgeArticle.id)
+                    .filter(KnowledgeArticle.source_dataset == "VisualNews_Train_Real")
+                    .all()
+                    if r[0] not in seed_ids
+                ]
+                if stale_ids:
+                    for i in range(0, len(stale_ids), 500):
+                        (
+                            db.query(KnowledgeArticle)
+                            .filter(KnowledgeArticle.id.in_(stale_ids[i : i + 500]))
+                            .delete(synchronize_session=False)
+                        )
+                    db.commit()
+                    logger.info("Pruned %d stale VisualNews_Train_Real KB rows prior to re-sync.", len(stale_ids))
+
             existing_ids = {r[0] for r in db.query(KnowledgeArticle.id).all()}
             new_rows: list[KnowledgeArticle] = []
             for item in seed_items:
-                if item.get("data_split", "train") != "train":
-                    continue
                 if item["id"] in existing_ids:
                     continue
                 existing_ids.add(item["id"])
@@ -239,8 +260,18 @@ class KnowledgeBaseService:
 
         return candidates, valid
 
+    @staticmethod
+    def _extract_numeric_id(raw: Any) -> int | None:
+        if isinstance(raw, int):
+            return raw
+        s = str(raw or "").strip()
+        if not s:
+            return None
+        digits = "".join(ch for ch in s.rsplit("_", 1)[-1] if ch.isdigit())
+        return int(digits) if digits else None
+
     def audit_anti_leakage(self) -> dict[str, Any]:
-        """Verify strictly zero ID overlap between local VisualNews RAG KB and NewsCLIPpings val/test sets."""
+        """Verify strictly zero ID overlap (prefixed AND raw numeric VisualNews IDs) between KB and val/test sets."""
         if not self._initialized:
             self.initialize()
 
@@ -256,26 +287,53 @@ class KnowledgeBaseService:
             for a in self.articles_by_id.values()
             if a.get("source_image_id")
         }
+        kb_raw_ids = {
+            nid
+            for aid in kb_article_ids
+            if (nid := self._extract_numeric_id(aid)) is not None
+        } | {
+            nid
+            for iid in kb_image_ids
+            if (nid := self._extract_numeric_id(iid)) is not None
+        }
+
         eval_article_ids = {x.get("article_id", "") for x in eval_items if x.get("article_id")}
         eval_image_ids = {x.get("image_id", "") for x in eval_items if x.get("image_id")}
+        eval_cap_raw_ids = {
+            nid
+            for x in eval_items
+            if (nid := self._extract_numeric_id(x.get("visualnews_caption_id") or x.get("article_id"))) is not None
+        }
+        eval_img_raw_ids = {
+            nid
+            for x in eval_items
+            if (nid := self._extract_numeric_id(x.get("visualnews_image_id") or x.get("image_id"))) is not None
+        }
 
         article_overlap = sorted(kb_article_ids & eval_article_ids)
         image_overlap = sorted(kb_image_ids & eval_image_ids)
+        raw_cap_overlap = sorted(kb_raw_ids & eval_cap_raw_ids)
+        raw_img_overlap = sorted(kb_raw_ids & eval_img_raw_ids)
+
         non_train = [a["id"] for a in self.articles_by_id.values() if a.get("data_split") != "train"]
         real_vn_count = sum(
             1 for a in self.articles_by_id.values() if a.get("source_dataset") == "VisualNews_Train_Real"
         )
+
+        total_art_overlap = len(article_overlap) + len(raw_cap_overlap)
+        total_img_overlap = len(image_overlap) + len(raw_img_overlap)
 
         return {
             "kb_total_articles": len(self.articles_by_id),
             "kb_visualnews_real_articles": real_vn_count,
             "faiss_vector_dim": self.faiss_index.dim,
             "eval_total_samples": len(eval_items),
-            "article_id_overlap_count": len(article_overlap),
-            "image_id_overlap_count": len(image_overlap),
+            "article_id_overlap_count": total_art_overlap,
+            "image_id_overlap_count": total_img_overlap,
+            "raw_visualnews_id_overlap_count": len(raw_cap_overlap) + len(raw_img_overlap),
             "non_train_entries_count": len(non_train),
-            "anti_leakage_passed": len(article_overlap) == 0
-            and len(image_overlap) == 0
+            "anti_leakage_passed": total_art_overlap == 0
+            and total_img_overlap == 0
             and len(non_train) == 0,
             "similarity_threshold": settings.runtime.rag_similarity_threshold,
             "top_k": settings.runtime.rag_top_k,
