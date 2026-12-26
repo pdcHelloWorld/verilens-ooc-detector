@@ -30,10 +30,10 @@ async def search_live_web_evidence(
 
     evidences: list[RetrievedEvidence] = []
     seen_titles: set[str] = set()
-    headers = {"User-Agent": "VeriLens-OOC-Detector/5.0 (Academic Demo)"}
+    headers = {"User-Agent": "VeriLens/5.0 (https://github.com/pdcHelloWorld/verilens-ooc-detector)"}
 
     try:
-        async with httpx.AsyncClient(timeout=4.5, headers=headers, follow_redirects=True) as client:
+        async with httpx.AsyncClient(timeout=6.0, headers=headers, follow_redirects=True) as client:
             for q in clean_queries:
                 lang = "zh" if _CJK_RE.search(q) else "en"
                 endpoint = f"https://{lang}.wikipedia.org/w/api.php"
