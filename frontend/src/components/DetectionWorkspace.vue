@@ -4,19 +4,38 @@
     <transition name="view-fade">
       <div v-if="compareResult" class="compare-banner panel">
         <div class="panel-header">
-          <h3 class="panel-title">
-            <GitCompare :size="16" />
-            <span>同屏对照：同基座单模型直判 vs 本文四类多智能体协同</span>
-          </h3>
+          <div class="cmp-banner-title-wrap">
+            <h3 class="panel-title">
+              <GitCompare :size="16" />
+              <span>同屏对照：同基座单模型直判 vs 本文四类多智能体协同</span>
+            </h3>
+            <span
+              v-if="activeGroundTruth"
+              class="badge"
+              :class="activeGroundTruth.binary === 1 ? 'badge-danger' : 'badge-ok'"
+            >
+              标注：{{ activeGroundTruth.label }}
+            </span>
+            <span v-else class="badge badge-neutral">自定义图文（无预设标注）</span>
+          </div>
           <button type="button" class="btn btn-sm" @click="compareResult = null">关闭对比栏</button>
         </div>
         <div class="compare-grid">
           <div class="cmp-col cmp-single">
             <div class="cmp-col-head">
               <span class="cmp-col-title">基线：同基座单模型直判（Single-Model Direct）</span>
-              <span class="badge" :class="statusBadge(compareResult.single_model.display_status)">
-                {{ compareResult.single_model.display_label_zh }}
-              </span>
+              <div class="cmp-badge-group">
+                <span class="badge" :class="statusBadge(compareResult.single_model.display_status)">
+                  {{ compareResult.single_model.display_label_zh }}
+                </span>
+                <span
+                  v-if="activeGroundTruth"
+                  class="badge"
+                  :class="compareResult.single_model.binary_label === activeGroundTruth.binary ? 'badge-ok' : 'badge-danger'"
+                >
+                  本例：{{ compareResult.single_model.binary_label === activeGroundTruth.binary ? '判对 ✓' : '误判 ✗' }}
+                </span>
+              </div>
             </div>
             <div class="cmp-meta mono">
               置信度 {{ Math.round((compareResult.single_model.confidence || 0) * 100) }}% · 耗时
@@ -34,6 +53,13 @@
                 </span>
                 <span class="badge" :class="statusBadge(compareResult.multi_agent.display_status)">
                   {{ compareResult.multi_agent.arbitration_output.display_label_zh }}
+                </span>
+                <span
+                  v-if="activeGroundTruth"
+                  class="badge"
+                  :class="compareResult.multi_agent.binary_label === activeGroundTruth.binary ? 'badge-ok' : 'badge-danger'"
+                >
+                  本例：{{ compareResult.multi_agent.binary_label === activeGroundTruth.binary ? '判对 ✓' : '误判 ✗' }}
                 </span>
               </div>
             </div>
@@ -56,9 +82,9 @@
       <!-- Left Panel: Preset Test-Set Asset Library (Draggable Images & Texts + Custom Upload) -->
       <aside class="panel asset-library-panel">
         <div class="panel-header">
-          <h2 class="panel-title">
+          <h2 class="panel-title" title="从 200 条官方 NewsCLIPpings 测试池精选的 60 条演示素材">
             <Layers :size="16" />
-            <span>测试集素材库</span>
+            <span>演示素材库（{{ samples.length || 60 }} 条）</span>
           </h2>
           <div class="lib-head-actions">
             <button
@@ -351,6 +377,7 @@
       <!-- Center Panel: Interactive Drag-and-Drop Multi-Agent Workflow Canvas -->
       <WorkflowCanvas
         :nodes="nodes"
+        :api-ready="apiReady"
         :is-running="isRunning"
         :compare-loading="compareLoading"
         :can-submit="canSubmit"
@@ -377,6 +404,7 @@
         @restore-pair="restoreOriginalPair"
         @start-detect="startDetection"
         @start-compare="startSideBySideCompare"
+        @open-settings="$emit('open-settings')"
       />
 
       <!-- Right Panel: Explainable Evidence Chain -->
@@ -416,13 +444,16 @@ import { api } from '../api/client'
 import WorkflowCanvas from './WorkflowCanvas.vue'
 import EvidenceChainPanel from './EvidenceChainPanel.vue'
 
+const STORAGE_KEY = 'verilens_workspace_state_v5'
+
 const props = defineProps({
   replayRecord: { type: Object, default: null },
+  apiReady: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['detection-complete'])
+const emit = defineEmits(['detection-complete', 'open-settings'])
 
-// Preset test-set library (60 official NewsCLIPpings items)
+// Preset test-set library (60 official NewsCLIPpings items from 200-sample pool)
 const samples = ref([])
 const libraryTab = ref('images')
 const sampleFilter = ref('all')
@@ -524,6 +555,20 @@ const textInputInfo = computed(() => ({
   sourceOutlet: activeTextOutlet.value || '',
 }))
 
+const activeGroundTruth = computed(() => {
+  if (activeImageId.value && activeTextId.value) {
+    if (activeImageId.value === activeTextId.value) {
+      const matched = samples.value.find((x) => x.id === activeImageId.value)
+      if (!matched) return null
+      return matched.category === 'ooc'
+        ? { binary: 1, label: 'OOC 失实' }
+        : { binary: 0, label: '图文一致' }
+    }
+    return { binary: 1, label: '跨样本混搭（理论 OOC 失实）' }
+  }
+  return null
+})
+
 const pairStatus = computed(() => {
   const hasImg = Boolean(uploadedFile.value || sampleImageFile.value || previewUrl.value)
   const hasTxt = Boolean(caption.value.trim())
@@ -552,6 +597,68 @@ const pairStatus = computed(() => {
 
 const canSubmit = computed(() => Boolean(caption.value.trim() && (uploadedFile.value || sampleImageFile.value)))
 
+function persistWorkspaceState() {
+  try {
+    const safePreview = previewUrl.value && !previewUrl.value.startsWith('blob:') ? previewUrl.value : ''
+    const payload = {
+      activeImageId: activeImageId.value,
+      activeImageOutlet: activeImageOutlet.value,
+      sampleImageFile: sampleImageFile.value,
+      previewUrl: safePreview,
+      activeTextId: activeTextId.value,
+      activeTextOutlet: activeTextOutlet.value,
+      caption: caption.value,
+      enableFeedback: enableFeedback.value,
+      enableWebSearch: enableWebSearch.value,
+      result: result.value,
+      compareResult: compareResult.value,
+    }
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(payload))
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function restoreWorkspaceState() {
+  try {
+    const raw = sessionStorage.getItem(STORAGE_KEY)
+    if (!raw) return false
+    const saved = JSON.parse(raw)
+    if (!saved || (!saved.previewUrl && !saved.caption && !saved.result)) return false
+    activeImageId.value = saved.activeImageId || ''
+    activeImageOutlet.value = saved.activeImageOutlet || ''
+    sampleImageFile.value = saved.sampleImageFile || ''
+    previewUrl.value = saved.previewUrl || ''
+    activeTextId.value = saved.activeTextId || ''
+    activeTextOutlet.value = saved.activeTextOutlet || ''
+    caption.value = saved.caption || ''
+    if (typeof saved.enableFeedback === 'boolean') enableFeedback.value = saved.enableFeedback
+    if (typeof saved.enableWebSearch === 'boolean') enableWebSearch.value = saved.enableWebSearch
+    if (saved.result) {
+      hydrateNodesFromResult(saved.result)
+    }
+    if (saved.compareResult) {
+      compareResult.value = saved.compareResult
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
+function formatRetrievalSummary(retOut) {
+  const evs = retOut?.final_evidences || []
+  const kbCnt = retOut?.kb_valid_count ?? evs.filter((e) => e.source_type !== 'live_web').length
+  const webCnt = retOut?.web_valid_count ?? evs.filter((e) => e.source_type === 'live_web').length
+  const rounds = retOut?.rounds?.length || 1
+  if (kbCnt === 0 && webCnt === 0) {
+    return `检索 ${rounds} 轮均无高于阈值的有效证据`
+  }
+  const parts = [`VisualNews 知识库 ${kbCnt} 条`]
+  if (webCnt > 0) parts.push(`实时联网 Wikipedia ${webCnt} 条`)
+  return `命中 ${parts.join(' + ')}（共 ${rounds} 轮）`
+}
+
 function resetWorkflowState() {
   result.value = null
   compareResult.value = null
@@ -574,6 +681,7 @@ function resetForm() {
   activeTextOutlet.value = ''
   caption.value = ''
   resetWorkflowState()
+  sessionStorage.removeItem(STORAGE_KEY)
   showToast('已清空工作流画布中的图文输入')
 }
 
@@ -584,6 +692,7 @@ function clearImage() {
   uploadedFile.value = null
   previewUrl.value = ''
   resetWorkflowState()
+  persistWorkspaceState()
 }
 
 function clearText() {
@@ -591,6 +700,7 @@ function clearText() {
   activeTextOutlet.value = ''
   caption.value = ''
   resetWorkflowState()
+  persistWorkspaceState()
 }
 
 function applyImageAsset(s, silent = false) {
@@ -601,6 +711,7 @@ function applyImageAsset(s, silent = false) {
   uploadedFile.value = null
   previewUrl.value = s.image_url
   resetWorkflowState()
+  persistWorkspaceState()
   if (!silent) {
     showToast(`已将 ${s.id} 图片注入「1. 视觉理解 Agent」`, 'ok')
   }
@@ -612,6 +723,7 @@ function applyTextAsset(s, silent = false) {
   activeTextOutlet.value = s.source || ''
   caption.value = s.caption
   resetWorkflowState()
+  persistWorkspaceState()
   if (!silent) {
     showToast(`已将 ${s.id} 配文注入「2. 文本抽取 Agent」`, 'ok')
   }
@@ -628,6 +740,7 @@ function applyPairAsset(s, silent = false) {
   activeTextOutlet.value = s.source || ''
   caption.value = s.caption
   resetWorkflowState()
+  persistWorkspaceState()
   if (!silent) {
     showToast(`已同步载入成对样例 ${s.id}（${s.tag}）`, 'ok')
   }
@@ -641,13 +754,22 @@ function restoreOriginalPair() {
 
 function shuffleCrossPair() {
   if (samples.value.length < 2 || isRunning.value) return
-  const idxImg = Math.floor(Math.random() * samples.value.length)
-  let idxTxt = Math.floor(Math.random() * samples.value.length)
-  if (idxTxt === idxImg) idxTxt = (idxImg + 1) % samples.value.length
-  const imgSample = samples.value[idxImg]
-  const txtSample = samples.value[idxTxt]
-  applyImageAsset(imgSample, true)
-  applyTextAsset(txtSample, true)
+  const list = samples.value
+  const idxImg = Math.floor(Math.random() * list.length)
+  let idxTxt = Math.floor(Math.random() * list.length)
+  if (idxTxt === idxImg) idxTxt = (idxImg + 1) % list.length
+  const imgSample = list[idxImg]
+  const txtSample = list[idxTxt]
+  activeImageId.value = imgSample.id
+  activeImageOutlet.value = imgSample.source || ''
+  sampleImageFile.value = imgSample.image_file
+  uploadedFile.value = null
+  previewUrl.value = imgSample.image_url
+  activeTextId.value = txtSample.id
+  activeTextOutlet.value = txtSample.source || ''
+  caption.value = txtSample.caption
+  resetWorkflowState()
+  persistWorkspaceState()
   showToast(`已随机混搭：图 ${imgSample.id} × 文 ${txtSample.id}`, 'ok')
 }
 
@@ -677,6 +799,7 @@ function handleManualCaptionInput(val) {
   activeTextId.value = ''
   activeTextOutlet.value = ''
   resetWorkflowState()
+  persistWorkspaceState()
 }
 
 function handleFileSelect(e) {
@@ -746,7 +869,7 @@ function hydrateNodesFromResult(rec) {
       status: validCount > 0 ? 'completed' : 'warning',
       round: rec.retrieval_rounds || 1,
       latencyMs: rec.retrieval_output.latency_ms || 0,
-      summary: validCount > 0 ? `命中 ${validCount} 条有效外部证据` : '无高于阈值的有效证据',
+      summary: formatRetrievalSummary(rec.retrieval_output),
       output: rec.retrieval_output,
     }
   }
@@ -775,7 +898,7 @@ function buildFormData() {
 }
 
 async function startDetection() {
-  if (!canSubmit.value || isRunning.value) return
+  if (!props.apiReady || !canSubmit.value || isRunning.value) return
   resetWorkflowState()
   isRunning.value = true
 
@@ -806,11 +929,7 @@ async function startDetection() {
           } else if (data.node_id === 'text_agent') {
             node.summary = `抽取时空（${data.output.claimed_time} / ${data.output.claimed_location}），生成 ${data.output.retrieval_queries?.length || 0} 条 Query`
           } else if (data.node_id === 'retrieval_agent') {
-            const validCount = data.output.final_evidences?.length || 0
-            node.summary =
-              validCount > 0
-                ? `命中 ${validCount} 条有效外部证据（共检索 ${data.output.rounds?.length || 1} 轮）`
-                : `检索 ${data.output.rounds?.length || 1} 轮均无高于阈值的有效证据`
+            node.summary = formatRetrievalSummary(data.output)
           } else if (data.node_id === 'arbitration_agent') {
             node.summary = `裁定：${data.output.display_label_zh}（置信度 ${Math.round((data.output.confidence || 0) * 100)}%）`
             if (data.output.insufficient_evidence) node.status = 'warning'
@@ -818,6 +937,7 @@ async function startDetection() {
         }
       } else if (eventName === 'workflow_complete') {
         result.value = data
+        persistWorkspaceState()
         emit('detection-complete', data)
       } else if (eventName === 'workflow_error') {
         errorMsg.value = data.message || '检测流程发生异常'
@@ -831,26 +951,42 @@ async function startDetection() {
 }
 
 async function startSideBySideCompare() {
-  if (!canSubmit.value || isRunning.value) return
-  resetWorkflowState()
+  if (!props.apiReady || !canSubmit.value || isRunning.value) return
+  errorMsg.value = ''
   isRunning.value = true
   compareLoading.value = true
-  nodes.visual_agent.status = 'running'
-  nodes.text_agent.status = 'running'
 
   try {
-    const res = await api.detectCompare(buildFormData())
-    compareResult.value = res
-    hydrateNodesFromResult(res.multi_agent)
-    emit('detection-complete', res.multi_agent)
+    if (result.value) {
+      // Reuse existing Multi-Agent result — only invoke Single-Model Direct (no duplicate history row!)
+      const res = await api.detectSingle(buildFormData())
+      compareResult.value = {
+        single_model: res.single_model,
+        multi_agent: result.value,
+      }
+      persistWorkspaceState()
+    } else {
+      resetWorkflowState()
+      nodes.visual_agent.status = 'running'
+      nodes.text_agent.status = 'running'
+      const res = await api.detectCompare(buildFormData())
+      compareResult.value = res
+      hydrateNodesFromResult(res.multi_agent)
+      persistWorkspaceState()
+      emit('detection-complete', res.multi_agent)
+    }
   } catch (err) {
     errorMsg.value = err.message || '同屏对比请求失败'
-    resetWorkflowState()
+    if (!result.value) resetWorkflowState()
   } finally {
     isRunning.value = false
     compareLoading.value = false
   }
 }
+
+watch([enableFeedback, enableWebSearch], () => {
+  persistWorkspaceState()
+})
 
 watch(
   () => props.replayRecord,
@@ -866,13 +1002,15 @@ watch(
     sampleImageFile.value = ''
     uploadedFile.value = null
     hydrateNodesFromResult(rec)
+    persistWorkspaceState()
   }
 )
 
 onMounted(async () => {
   try {
     samples.value = await api.getSamples(60)
-    if (samples.value.length > 0 && !previewUrl.value) {
+    const restored = restoreWorkspaceState()
+    if (!restored && samples.value.length > 0 && !previewUrl.value) {
       applyPairAsset(samples.value[0], true)
     }
   } catch (e) {
@@ -890,6 +1028,13 @@ onMounted(async () => {
 
 .compare-banner {
   overflow: hidden;
+}
+
+.cmp-banner-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .compare-grid {

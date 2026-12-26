@@ -8,7 +8,7 @@ from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.agents.single_model import run_full_benchmark, run_live_newsclippings_benchmark
+from app.agents.single_model import run_live_newsclippings_benchmark
 from app.config import DATA_DIR
 from app.database import get_db
 from app.models import BenchmarkRun
@@ -20,8 +20,17 @@ router = APIRouter(prefix="/api/v1/benchmark", tags=["benchmark"])
 class BenchmarkTriggerRequest(BaseModel):
     run_name: str = "NewsCLIPpings 防泄漏多方案对比与消融评测"
     similarity_threshold: float | None = None
-    mode: Literal["local_engine", "live_mllm"] = "local_engine"
-    max_samples: int = 20
+    mode: Literal["live_mllm"] = "live_mllm"
+    max_samples: int = 150
+
+
+def _fmt_utc_iso(dt: Any) -> str:
+    if not dt:
+        return ""
+    s = dt.isoformat()
+    if s.endswith("Z") or "+" in s[10:]:
+        return s
+    return s + "Z"
 
 
 def _row_to_dict(row: BenchmarkRun) -> dict[str, Any]:
@@ -30,11 +39,11 @@ def _row_to_dict(row: BenchmarkRun) -> dict[str, Any]:
         "run_name": row.run_name,
         "dataset_name": row.dataset_name,
         "sample_count": row.sample_count,
-        "similarity_threshold": row.similarity_threshold,
+        "similarity_threshold": round(float(row.similarity_threshold), 2),
         "anti_leakage_verified": row.anti_leakage_verified,
         "metrics": row.metrics_json,
         "case_studies": row.case_studies_json or [],
-        "created_at": row.created_at.isoformat() if row.created_at else "",
+        "created_at": _fmt_utc_iso(row.created_at),
     }
 
 
@@ -44,15 +53,15 @@ def _persist_run(db: Session, result: dict[str, Any]) -> BenchmarkRun:
         run_name=result["run_name"],
         dataset_name=result["dataset_name"],
         sample_count=result["sample_count"],
-        similarity_threshold=result["similarity_threshold"],
+        similarity_threshold=round(float(result["similarity_threshold"]), 2),
         anti_leakage_verified=result["anti_leakage_audit"]["anti_leakage_passed"],
         metrics_json={
             "schemes": result["schemes"],
             "anti_leakage_audit": result["anti_leakage_audit"],
             "positive_count": result["positive_count"],
             "negative_count": result["negative_count"],
-            "model_name": result.get("model_name", "local_engine"),
-            "evaluation_mode": result.get("evaluation_mode", "local_engine"),
+            "model_name": result.get("model_name", "deepseek-flash"),
+            "evaluation_mode": "live_mllm",
         },
         case_studies_json=result["case_studies"],
     )
@@ -80,7 +89,6 @@ def get_eval_dataset() -> dict[str, Any]:
 
 @router.get("/runs")
 async def list_benchmark_runs(db: Session = Depends(get_db)) -> list[dict[str, Any]]:
-    # Auto-seed pre-computed real live MLLM benchmark JSON if DB doesn't have it yet
     live_json_p = DATA_DIR / "live_benchmark_latest.json"
     if live_json_p.exists():
         live_data = json.loads(live_json_p.read_text(encoding="utf-8"))
@@ -88,11 +96,11 @@ async def list_benchmark_runs(db: Session = Depends(get_db)) -> list[dict[str, A
         if not exists:
             _persist_run(db, live_data)
 
-    rows = db.query(BenchmarkRun).order_by(BenchmarkRun.created_at.desc()).limit(12).all()
-    if not rows:
-        result = await run_full_benchmark()
-        rows = [_persist_run(db, result)]
-    return [_row_to_dict(r) for r in rows]
+    rows = db.query(BenchmarkRun).order_by(BenchmarkRun.created_at.desc()).limit(20).all()
+    filtered = [
+        r for r in rows if (r.metrics_json or {}).get("evaluation_mode") == "live_mllm"
+    ][:12]
+    return [_row_to_dict(r) for r in filtered]
 
 
 @router.post("/run")
@@ -100,20 +108,14 @@ async def trigger_benchmark(
     req: BenchmarkTriggerRequest,
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    if req.mode == "live_mllm":
-        try:
-            result = await run_live_newsclippings_benchmark(
-                max_samples=max(4, min(200, req.max_samples)),
-                threshold=req.similarity_threshold,
-                run_name=req.run_name,
-            )
-        except RuntimeError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-    else:
-        result = await run_full_benchmark(
-            run_name=req.run_name,
+    try:
+        result = await run_live_newsclippings_benchmark(
+            max_samples=max(4, min(200, req.max_samples)),
             threshold=req.similarity_threshold,
+            run_name=req.run_name,
         )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     row = _persist_run(db, result)
     return _row_to_dict(row)
 
@@ -130,9 +132,9 @@ def export_benchmark_markdown(run_id: str, db: Session = Depends(get_db)) -> Pla
         f"# {row.run_name}",
         "",
         f"- **评测数据集**: `{row.dataset_name}`",
-        f"- **样本规模**: 共 {row.sample_count} 条（1:1 正负均衡）",
-        f"- **评测基座**: `{row.metrics_json.get('model_name', 'local_engine')}` (`{row.metrics_json.get('evaluation_mode', 'local_engine')}`)",
-        f"- **RAG 余弦阈值**: `{row.similarity_threshold}` | 知识库总量: {audit.get('kb_total_articles', '-')} 条",
+        f"- **归档实测样本规模**: 共 {row.sample_count} 条（1:1 正负均衡，抽取自 200 条隔离测试池）",
+        f"- **评测基座**: `{row.metrics_json.get('model_name', 'deepseek-flash')}` (`live_mllm`)",
+        f"- **RAG 余弦阈值**: `{row.similarity_threshold:.2f}` | 知识库总量: {audit.get('kb_total_articles', '-')} 条",
         f"- **防同源泄漏校验**: `{'PASS (0重叠)' if row.anti_leakage_verified else 'FAIL'}`",
         "",
         "## 一、主实验与消融实验对比表（论文第5章三线表素材）",
@@ -147,7 +149,15 @@ def export_benchmark_markdown(run_id: str, db: Session = Depends(get_db)) -> Pla
             f"{s['hit_at_5']:.1f} | {s.get('feedback_trigger_rate', 0.0):.1f} | {s['insufficient_ratio']:.1f} |"
         )
 
-    lines.extend(["", "## 二、典型案例证据链对比", ""])
+    lines.extend(
+        [
+            "",
+            "> 注：消融组1（w/o RAG）与核心基线（Single-Model Direct）按架构定义未接入外部 RAG 知识库，故 Hit@5 恒为 0.0%（非检索失败）。",
+            "",
+            "## 二、典型案例证据链对比",
+            "",
+        ]
+    )
     for cs in row.case_studies_json or []:
         lines.extend(
             [

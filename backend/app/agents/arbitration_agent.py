@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 
 from app.agents.context import SharedContext
 from app.llm.client import mllm_client
-from app.llm.simulator import local_engine
 from app.schemas import ArbitrationOutput, DimensionVerdict, ReasoningStep
+
+_EVIDENCE_ID_RE = re.compile(r"(VN_TR_\d+|WEB_LIVE_\d+|VN_CUSTOM_[A-Z0-9]+)")
 
 REWRITE_SYSTEM_PROMPT = """你是图文失实检测系统的“仲裁 Agent（纯视觉侧补检 Query 改写模块）”。
 首轮仅根据“配文”检索的外部证据为空，或与“视觉理解 Agent 独立识别的画面内容”对齐度较低。
@@ -68,84 +70,86 @@ class ArbitrationAgent:
 
     async def rewrite_queries(self, ctx: SharedContext) -> list[str]:
         assert ctx.visual_output is not None and ctx.text_output is not None
-        if mllm_client.is_live_ready() and not ctx.visual_override:
-            user_prompt = json.dumps(
-                {
-                    "visual_independent_analysis": ctx.visual_output.model_dump(
-                        exclude={"image_meta", "latency_ms", "retry_count", "targeted_visual_check"}
-                    ),
-                },
-                ensure_ascii=False,
+        if not mllm_client.is_live_ready():
+            raise RuntimeError("请先在模型配置中填入有效的 API Key。")
+        user_prompt = json.dumps(
+            {
+                "visual_independent_analysis": ctx.visual_output.model_dump(
+                    exclude={"image_meta", "latency_ms", "retry_count", "targeted_visual_check"}
+                ),
+            },
+            ensure_ascii=False,
+        )
+        try:
+            parsed, _ = await mllm_client.chat_json(
+                system_prompt=REWRITE_SYSTEM_PROMPT,
+                user_prompt=user_prompt,
+                use_vision=False,
+                temperature=0.2,
             )
-            try:
-                parsed, _ = await mllm_client.chat_json(
-                    system_prompt=REWRITE_SYSTEM_PROMPT,
-                    user_prompt=user_prompt,
-                    use_vision=False,
-                    temperature=0.2,
-                )
-                rewritten = parsed.get("rewritten_queries", [])
-                if isinstance(rewritten, list) and rewritten:
-                    return [str(q).strip() for q in rewritten if str(q).strip()][:2]
-            except Exception:
-                pass
-        return local_engine.rewrite_queries_for_feedback(ctx.visual_output, ctx.text_output)
+            rewritten = parsed.get("rewritten_queries", [])
+            if isinstance(rewritten, list) and rewritten:
+                return [str(q).strip() for q in rewritten if str(q).strip()][:2]
+        except Exception:
+            pass
+        # Deterministic visual-only fallback query from Round-1 visual entities/OCR
+        parts = list(ctx.visual_output.entities[:3]) + list(ctx.visual_output.ocr_text[:2])
+        if ctx.visual_output.location_cues:
+            parts.append(ctx.visual_output.location_cues)
+        fallback = " ".join(p for p in parts if p).strip() or ctx.visual_output.scene or "news scene"
+        return [fallback[:120]]
 
     async def run(self, ctx: SharedContext) -> ArbitrationOutput:
         assert ctx.visual_output is not None and ctx.text_output is not None
+        if not mllm_client.is_live_ready():
+            raise RuntimeError("请先在模型配置中填入有效的 API Key。")
         t0 = time.perf_counter()
         evidences = ctx.retrieval_output.final_evidences if ctx.retrieval_output else []
         re_triggered = bool(ctx.retrieval_output and ctx.retrieval_output.re_retrieval_triggered)
 
-        if mllm_client.is_live_ready() and not ctx.visual_override:
-            payload = {
-                "caption": ctx.caption,
-                "visual_analysis": ctx.visual_output.model_dump(
-                    exclude={"image_meta", "latency_ms", "retry_count", "targeted_visual_check"}
-                ),
-                "text_extraction": ctx.text_output.model_dump(exclude={"latency_ms", "retry_count"}),
-                "retrieved_evidences": [
-                    {
-                        "evidence_id": e.evidence_id,
-                        "evidence_role": "visual_side_round2" if e.round_found > 1 else "caption_side_round1",
-                        "title": e.title,
-                        "content": e.content,
-                        "location": e.location,
-                        "source_outlet": e.source_outlet,
-                        "similarity_score": e.similarity_score,
-                        "round_found": e.round_found,
-                    }
-                    for e in evidences
-                ],
-                "re_retrieval_triggered": re_triggered,
-                "rewritten_queries": ctx.rewritten_queries,
-            }
-            if ctx.targeted_visual_check is not None:
-                payload["targeted_visual_recheck"] = ctx.targeted_visual_check
-            parsed, _ = await mllm_client.chat_json(
-                system_prompt=ARBITRATION_SYSTEM_PROMPT,
-                user_prompt=json.dumps(payload, ensure_ascii=False),
-                use_vision=False,
-                temperature=0.1,
-            )
-            result = _parse_live_arbitration(
-                parsed,
-                valid_evidence_ids={e.evidence_id for e in evidences},
-                re_triggered=re_triggered,
-                rewritten_queries=ctx.rewritten_queries,
-            )
-        else:
-            result = local_engine.arbitrate(
-                visual=ctx.visual_output,
-                text=ctx.text_output,
-                evidences=evidences,
-                re_retrieval_triggered=re_triggered,
-                rewritten_queries=ctx.rewritten_queries,
-                caption=ctx.caption,
-                use_rag=ctx.use_rag,
-            )
+        payload = {
+            "caption": ctx.caption,
+            "visual_analysis": ctx.visual_output.model_dump(
+                exclude={"image_meta", "latency_ms", "retry_count", "targeted_visual_check"}
+            ),
+            "text_extraction": ctx.text_output.model_dump(exclude={"latency_ms", "retry_count"}),
+            "retrieved_evidences": [
+                {
+                    "evidence_id": e.evidence_id,
+                    "source_type": e.source_type,
+                    "evidence_role": (
+                        "live_web_supplement"
+                        if e.source_type == "live_web"
+                        else ("visual_side_round2" if e.round_found > 1 else "caption_side_round1")
+                    ),
+                    "title": e.title,
+                    "content": e.content,
+                    "location": e.location,
+                    "source_outlet": e.source_outlet,
+                    "similarity_score": e.similarity_score,
+                    "round_found": e.round_found,
+                }
+                for e in evidences
+            ],
+            "re_retrieval_triggered": re_triggered,
+            "rewritten_queries": ctx.rewritten_queries,
+        }
+        if ctx.targeted_visual_check is not None:
+            payload["targeted_visual_recheck"] = ctx.targeted_visual_check
+        parsed, _ = await mllm_client.chat_json(
+            system_prompt=ARBITRATION_SYSTEM_PROMPT,
+            user_prompt=json.dumps(payload, ensure_ascii=False),
+            use_vision=False,
+            temperature=0.1,
+        )
+        result = _parse_live_arbitration(
+            parsed,
+            valid_evidence_ids={e.evidence_id for e in evidences},
+            re_triggered=re_triggered,
+            rewritten_queries=ctx.rewritten_queries,
+        )
 
-        result.latency_ms = max(10, int((time.perf_counter() - t0) * 1000))
+        result.latency_ms = max(1, int((time.perf_counter() - t0) * 1000))
         ctx.arbitration_output = result
         return result
 
@@ -175,10 +179,18 @@ def _parse_live_arbitration(
     conf = float(parsed.get("confidence", 0.75))
     conf = max(0.0, min(1.0, conf))
 
-    def _clean_cites(raw) -> list[str]:
-        if not isinstance(raw, list):
-            return []
-        return [str(x).strip("[] ") for x in raw if str(x).strip("[] ") in valid_evidence_ids]
+    def _clean_cites(raw, fallback_text: str = "") -> list[str]:
+        out: list[str] = []
+        if isinstance(raw, list):
+            for x in raw:
+                cid = str(x).strip("[] ")
+                if cid in valid_evidence_ids and cid not in out:
+                    out.append(cid)
+        if fallback_text:
+            for m in _EVIDENCE_ID_RE.findall(fallback_text):
+                if m in valid_evidence_ids and m not in out:
+                    out.append(m)
+        return out
 
     dims: list[DimensionVerdict] = []
     for d in parsed.get("dimensions", []):
@@ -188,24 +200,26 @@ def _parse_live_arbitration(
         d_status = str(d.get("status", "UNCERTAIN")).upper()
         if d_status not in ("MATCH", "CONFLICT", "UNCERTAIN"):
             d_status = "UNCERTAIN"
+        exp_text = str(d.get("explanation", ""))
         dims.append(
             DimensionVerdict(
                 dimension=dim_key,  # type: ignore[arg-type]
                 label=str(d.get("label", dim_key)),
                 status=d_status,  # type: ignore[arg-type]
-                explanation=str(d.get("explanation", "")),
-                cited_evidence_ids=_clean_cites(d.get("cited_evidence_ids")),
+                explanation=exp_text,
+                cited_evidence_ids=_clean_cites(d.get("cited_evidence_ids"), exp_text),
             )
         )
 
     steps: list[ReasoningStep] = []
     for i, s in enumerate(parsed.get("reasoning_steps", []), start=1):
+        detail_text = str(s.get("detail", ""))
         steps.append(
             ReasoningStep(
                 step_index=int(s.get("step_index", i)),
                 title=str(s.get("title", f"步骤 {i}")),
-                detail=str(s.get("detail", "")),
-                cited_evidence_ids=_clean_cites(s.get("cited_evidence_ids")),
+                detail=detail_text,
+                cited_evidence_ids=_clean_cites(s.get("cited_evidence_ids"), detail_text),
             )
         )
 
@@ -216,6 +230,17 @@ def _parse_live_arbitration(
     if status == "INSUFFICIENT_EVIDENCE":
         insuff = True
 
+    verdict_summary = str(parsed.get("verdict_summary", ""))
+    top_cites = _clean_cites(parsed.get("cited_evidence_ids"), verdict_summary)
+    for d in dims:
+        for c in d.cited_evidence_ids:
+            if c not in top_cites:
+                top_cites.append(c)
+    for st in steps:
+        for c in st.cited_evidence_ids:
+            if c not in top_cites:
+                top_cites.append(c)
+
     return ArbitrationOutput(
         display_status=status,  # type: ignore[arg-type]
         display_label_zh=str(parsed.get("display_label_zh") or label_map[status]),
@@ -224,9 +249,9 @@ def _parse_live_arbitration(
         insufficient_evidence=insuff,
         re_retrieval_triggered=re_triggered,
         rewritten_queries=rewritten_queries,
-        verdict_summary=str(parsed.get("verdict_summary", "")),
+        verdict_summary=verdict_summary,
         dimensions=dims,
         reasoning_steps=steps,
-        cited_evidence_ids=_clean_cites(parsed.get("cited_evidence_ids")),
+        cited_evidence_ids=top_cites,
         conservative_mode_note=str(parsed.get("conservative_mode_note", "")) if insuff else "",
     )

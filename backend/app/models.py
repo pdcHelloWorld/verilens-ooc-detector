@@ -15,7 +15,7 @@ class DetectionRecord(Base):
     image_hash: Mapped[str] = mapped_column(String(64), default="")
     caption: Mapped[str] = mapped_column(Text, nullable=False)
     engine_mode: Mapped[str] = mapped_column(String(32), default="multi_agent")
-    llm_provider: Mapped[str] = mapped_column(String(32), default="local_engine")
+    llm_provider: Mapped[str] = mapped_column(String(64), default="live_mllm")
     display_status: Mapped[str] = mapped_column(String(32), nullable=False)
     binary_label: Mapped[int] = mapped_column(Integer, nullable=False)
     confidence: Mapped[float] = mapped_column(Float, default=0.0)

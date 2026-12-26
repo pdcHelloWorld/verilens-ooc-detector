@@ -28,7 +28,7 @@ OPENAI_PROVIDER_PRESETS = [
     {
         "id": "micuapi",
         "name": "DeepSeek 推荐节点 (deepseek-flash)",
-        "api_base": "https://www.micuapi.ai/v1",
+        "api_base": "https://api.micuapi.ai/v1",
         "vision_model": "deepseek-flash",
         "text_model": "deepseek-flash",
     },
@@ -71,8 +71,8 @@ OPENAI_PROVIDER_PRESETS = [
 
 
 class RuntimeConfig(BaseModel):
-    llm_mode: Literal["local_engine", "live_mllm"] = "local_engine"
-    mllm_api_base: str = "https://www.micuapi.ai/v1"
+    llm_mode: Literal["live_mllm"] = "live_mllm"
+    mllm_api_base: str = "https://api.micuapi.ai/v1"
     mllm_api_key: str = ""
     mllm_vision_model: str = "deepseek-flash"
     mllm_text_model: str = "deepseek-flash"
@@ -93,13 +93,13 @@ class AppSettings:
             f"sqlite:///{DATA_DIR / 'ooc_detector.db'}",
         )
         self.runtime = RuntimeConfig(
-            llm_mode=os.getenv("LLM_MODE", "local_engine"),  # type: ignore[arg-type]
-            mllm_api_base=os.getenv("MLLM_API_BASE", "https://www.micuapi.ai/v1"),
+            llm_mode="live_mllm",
+            mllm_api_base=os.getenv("MLLM_API_BASE", "https://api.micuapi.ai/v1"),
             mllm_api_key=os.getenv("MLLM_API_KEY", ""),
             mllm_vision_model=os.getenv("MLLM_VISION_MODEL", "deepseek-flash"),
             mllm_text_model=os.getenv("MLLM_TEXT_MODEL", "deepseek-flash"),
             rag_top_k=int(os.getenv("RAG_TOP_K", "5")),
-            rag_similarity_threshold=float(os.getenv("RAG_SIMILARITY_THRESHOLD", "0.24")),
+            rag_similarity_threshold=round(float(os.getenv("RAG_SIMILARITY_THRESHOLD", "0.24")), 2),
             agent_max_json_retries=int(os.getenv("AGENT_MAX_JSON_RETRIES", "2")),
             max_retrieval_rounds=int(os.getenv("MAX_RETRIEVAL_ROUNDS", "2")),
         )
@@ -135,15 +135,20 @@ class AppSettings:
             row.setting_value = payload
         else:
             db_session.add(SystemSetting(setting_key="runtime_config", setting_value=payload))
-        db.commit() if False else db_session.commit()
+        db_session.commit()
 
     def update_runtime(self, updates: dict) -> RuntimeConfig:
         merged = self.runtime.model_dump()
         for k, v in updates.items():
             if k in merged and v is not None:
-                if k == "mllm_api_base" and isinstance(v, str):
+                if k == "llm_mode":
+                    v = "live_mllm"
+                elif k == "mllm_api_base" and isinstance(v, str):
                     v = v.strip().rstrip("/")
+                elif k == "rag_similarity_threshold":
+                    v = round(float(v), 2)
                 merged[k] = v
+        merged["llm_mode"] = "live_mllm"
         self.runtime = RuntimeConfig(**merged)
         return self.runtime
 

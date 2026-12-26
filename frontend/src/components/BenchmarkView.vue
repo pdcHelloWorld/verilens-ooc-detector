@@ -4,9 +4,9 @@
     <div class="panel">
       <div class="bm-toolbar">
         <div>
-          <h2 class="bm-title">NewsCLIPpings 对比评测与三组消融实验（V5.0 · 150条全量均衡实测）</h2>
+          <h2 class="bm-title">NewsCLIPpings 对比评测与三组消融实验（V5.0 · 归档实测 150 条）</h2>
           <p class="bm-sub">
-            全量基于官方 NewsCLIPpings 真图（200条测试池，150条1:1均衡实测归档）与 VisualNews 3,500 条防同源泄漏训练集知识库（deepseek-flash），支持论文三线表一键导出
+            基于官方 NewsCLIPpings 真图（隔离测试池 200 条，归档实测 150 条 1:1 均衡集）与 VisualNews 3,500 条防同源泄漏知识库（deepseek-flash），支持论文三线表一键导出
           </p>
         </div>
         <div class="bm-controls">
@@ -27,55 +27,85 @@
         </div>
       </div>
 
-      <!-- Live / Local Benchmark Trigger Strip -->
+      <!-- Live Benchmark Trigger Strip -->
       <div class="trigger-strip">
         <div class="trigger-left">
           <label class="inline-opt">
-            <span>评测模式</span>
-            <select v-model="runMode" class="select mini-select">
-              <option value="live_mllm">真实 MLLM API（NewsCLIPpings 真图）</option>
-              <option value="local_engine">本地对照组（免 Key 快速）</option>
-            </select>
-          </label>
-          <label v-if="runMode === 'live_mllm'" class="inline-opt">
-            <span>样本量</span>
+            <span>实测样本量</span>
             <select v-model.number="runSamples" class="select mini-select mono">
-              <option :value="20">20 条 (10+10)</option>
-              <option :value="60">60 条 (30+30)</option>
+              <option :value="20">20 条 (10+10 快速)</option>
+              <option :value="60">60 条 (30+30 演示集)</option>
               <option :value="120">120 条 (60+60)</option>
-              <option :value="150">150 条 (75+75 归档口径)</option>
-              <option :value="200">200 条 (100+100 测试池)</option>
+              <option :value="150">150 条 (75+75 归档实测)</option>
+              <option :value="200">200 条 (100+100 全量测试池)</option>
             </select>
           </label>
           <label class="inline-opt">
             <span>RAG 阈值</span>
-            <input type="number" step="0.02" min="0.05" max="0.6" v-model.number="runThreshold" class="input thr-input mono" />
+            <input
+              type="number"
+              step="0.02"
+              min="0.05"
+              max="0.6"
+              :value="runThreshold.toFixed(2)"
+              class="input thr-input mono"
+              @change="onThresholdChange"
+            />
           </label>
         </div>
-        <button type="button" class="btn btn-primary btn-sm" :disabled="running" @click="triggerRun">
-          <Play v-if="!running" :size="13" />
-          <Loader2 v-else :size="13" class="spin" />
-          <span>{{ running ? '正在执行 5 组对比评测（带缓存续跑）...' : '运行新的对比与消融实验' }}</span>
-        </button>
+        <div class="trigger-right">
+          <button
+            v-if="!apiReady"
+            type="button"
+            class="btn btn-sm"
+            @click="$emit('open-settings')"
+          >
+            去配置 API Key
+          </button>
+          <button
+            type="button"
+            class="btn btn-primary btn-sm"
+            :disabled="!apiReady || running"
+            @click="triggerRun"
+          >
+            <Play v-if="!running" :size="13" />
+            <Loader2 v-else :size="13" class="spin" />
+            <span>{{ running ? '正在执行 5 组对比评测（带缓存续跑）...' : '运行新的对比与消融实验' }}</span>
+          </button>
+        </div>
+      </div>
+      <div v-if="!apiReady" class="bm-warn">
+        请先在「模型配置」中填入 API Key，方可发起新的实时评测；下方默认展示已归档的 150 条实测结果。
       </div>
       <div v-if="runError" class="bm-error">{{ runError }}</div>
     </div>
 
     <template v-if="activeRun">
+      <!-- Honest Evaluation Discussion Summary -->
+      <div class="honest-callout">
+        <strong>150 条实测结论讨论：</strong>
+        <span>
+          本文多智能体完整版在<strong>失实召回率（{{ fullScheme?.recall?.toFixed(2) }}% vs {{ singleScheme?.recall?.toFixed(2) }}%）</strong>、
+          <strong>外部证据命中率（Hit@5={{ fullScheme?.hit_at_5?.toFixed(1) }}%）</strong>与结构化证据链可解释性上优于单模型直判；
+          但因双通道复核对疑似图文错位更敏感，误报数相对更高（FP={{ fullScheme?.fp }} vs {{ singleScheme?.fp }}），
+          导致整体准确率（{{ fullScheme?.accuracy?.toFixed(2) }}% vs {{ singleScheme?.accuracy?.toFixed(2) }}%）与 Macro-F1（{{ fullScheme?.macro_f1?.toFixed(2) }}% vs {{ singleScheme?.macro_f1?.toFixed(2) }}%）略低于同基座单模型直判。
+        </span>
+      </div>
+
       <!-- Key KPI Strip -->
       <div class="kpi-grid">
         <div class="kpi-card">
           <div class="kpi-label">多智能体方案 Accuracy</div>
           <div class="kpi-val mono">{{ fullScheme?.accuracy?.toFixed(2) }}%</div>
           <div class="kpi-delta" :class="accDelta >= 0 ? 'ok' : ''">
-            较单模型基线 {{ accDelta >= 0 ? '+' : '' }}{{ accDelta.toFixed(2) }}%
+            较单模型基线 {{ accDelta >= 0 ? '+' : '' }}{{ accDelta.toFixed(2) }}%（FP={{ fullScheme?.fp }} vs {{ singleScheme?.fp }}）
           </div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">多智能体 Macro-F1</div>
-          <div class="kpi-val mono">{{ fullScheme?.macro_f1?.toFixed(2) }}%</div>
-          <div class="kpi-delta" :class="f1Delta >= 0 ? 'ok' : ''">
-            较单模型基线 {{ f1Delta >= 0 ? '+' : '' }}{{ f1Delta.toFixed(2) }}%
+          <div class="kpi-label">失实召回率 Recall（OOC）</div>
+          <div class="kpi-val mono">{{ fullScheme?.recall?.toFixed(2) }}%</div>
+          <div class="kpi-delta" :class="recDelta >= 0 ? 'ok' : ''">
+            较单模型基线 {{ recDelta >= 0 ? '+' : '' }}{{ recDelta.toFixed(2) }}%（TP={{ fullScheme?.tp }} vs {{ singleScheme?.tp }}）
           </div>
         </div>
         <div class="kpi-card">
@@ -87,7 +117,7 @@
           <div class="kpi-label">防同源泄漏核查 · 数据规模</div>
           <div class="kpi-val">{{ activeRun.anti_leakage_verified ? 'PASS' : 'WARN' }}</div>
           <div class="kpi-delta">
-            {{ activeRun.sample_count }} 条 1:1 均衡 · KB {{ activeRun.metrics?.anti_leakage_audit?.kb_total_articles || '-' }} 条
+            归档实测 {{ activeRun.sample_count }} 条 · KB {{ activeRun.metrics?.anti_leakage_audit?.kb_total_articles || '-' }} 条
           </div>
         </div>
       </div>
@@ -100,7 +130,7 @@
               <BarChart3 :size="15" />
               <span>Accuracy 与 Macro-F1 柱状对比</span>
             </h3>
-            <span class="badge badge-accent mono">{{ activeRun.metrics?.model_name || 'local_engine' }}</span>
+            <span class="badge badge-accent mono">{{ activeRun.metrics?.model_name || 'deepseek-flash' }}</span>
           </div>
           <div class="panel-body bar-list">
             <div v-for="sc in schemes" :key="sc.key" class="bar-group">
@@ -167,7 +197,7 @@
                   <th>Precision</th>
                   <th>Recall</th>
                   <th>Macro-F1</th>
-                  <th>Hit@5</th>
+                  <th>Hit@5<sup>*</sup></th>
                   <th>补检触发</th>
                 </tr>
               </thead>
@@ -186,6 +216,9 @@
                 </tr>
               </tbody>
             </table>
+            <p class="table-footnote">
+              <sup>*</sup> 注：消融组 1（w/o RAG）与核心基线（Single-Model Direct）按架构定义未接入外部 RAG 知识库，故 Hit@5 恒为 0.0%（设计口径使然，并非检索失效）。
+            </p>
           </div>
         </div>
       </div>
@@ -195,7 +228,7 @@
         <div class="panel-header">
           <h3 class="panel-title">
             <GitCompare :size="15" />
-            <span>典型案例证据链定性对比（验证准确率提升与可解释性优势）</span>
+            <span>典型案例证据链定性对比（召回率、证据溯源与可解释性剖析）</span>
           </h3>
         </div>
         <div class="panel-body case-grid">
@@ -261,12 +294,17 @@ import { computed, onMounted, ref } from 'vue'
 import { BarChart3, Download, GitCompare, Loader2, Play, Table2 } from 'lucide-vue-next'
 import { api } from '../api/client'
 
+defineProps({
+  apiReady: { type: Boolean, default: false },
+})
+
+defineEmits(['open-settings'])
+
 const runs = ref([])
 const selectedRunId = ref('')
 const running = ref(false)
 const runError = ref('')
-const runMode = ref('live_mllm')
-const runSamples = ref(60)
+const runSamples = ref(150)
 const runThreshold = ref(0.24)
 
 const activeRun = computed(() => runs.value.find((r) => r.id === selectedRunId.value) || runs.value[0] || null)
@@ -274,15 +312,27 @@ const schemes = computed(() => activeRun.value?.metrics?.schemes || [])
 const fullScheme = computed(() => schemes.value.find((s) => s.key === 'multi_agent_full'))
 const singleScheme = computed(() => schemes.value.find((s) => s.key === 'single_model_baseline'))
 const accDelta = computed(() => (fullScheme.value?.accuracy || 0) - (singleScheme.value?.accuracy || 0))
-const f1Delta = computed(() => (fullScheme.value?.macro_f1 || 0) - (singleScheme.value?.macro_f1 || 0))
+const recDelta = computed(() => (fullScheme.value?.recall || 0) - (singleScheme.value?.recall || 0))
+
+function normalizeThreshold(val) {
+  const n = Number(val)
+  if (Number.isNaN(n)) return 0.24
+  return Math.round(Math.min(0.6, Math.max(0.05, n)) * 100) / 100
+}
+
+function onThresholdChange(e) {
+  runThreshold.value = normalizeThreshold(e.target.value)
+}
 
 async function loadRuns() {
   runs.value = await api.getBenchmarkRuns()
   if (runs.value.length > 0) {
-    // Prefer displaying the latest live_mllm NewsCLIPpings run if available
-    const liveRun = runs.value.find((r) => r.metrics?.evaluation_mode === 'live_mllm')
-    selectedRunId.value = (liveRun || runs.value[0]).id
-    runThreshold.value = (liveRun || runs.value[0]).similarity_threshold || 0.24
+    const picked = runs.value[0]
+    selectedRunId.value = picked.id
+    runThreshold.value = normalizeThreshold(picked.similarity_threshold ?? 0.24)
+    if ([20, 60, 120, 150, 200].includes(picked.sample_count)) {
+      runSamples.value = picked.sample_count
+    }
   }
 }
 
@@ -290,13 +340,11 @@ async function triggerRun() {
   running.value = true
   runError.value = ''
   try {
+    const thr = normalizeThreshold(runThreshold.value)
     const newRun = await api.runBenchmark({
-      run_name:
-        runMode.value === 'live_mllm'
-          ? `NewsCLIPpings 真实 MLLM 实测 (${runSamples.value}条 · 阈值=${runThreshold.value.toFixed(2)})`
-          : `本地防泄漏对照组评测 (阈值=${runThreshold.value.toFixed(2)})`,
-      similarity_threshold: runThreshold.value,
-      mode: runMode.value,
+      run_name: `NewsCLIPpings 真实 MLLM 实测 (${runSamples.value}条 · 阈值=${thr.toFixed(2)})`,
+      similarity_threshold: thr,
+      mode: 'live_mllm',
       max_samples: runSamples.value,
     })
     runs.value.unshift(newRun)
@@ -389,6 +437,22 @@ onMounted(loadRuns)
   font-size: 12px;
 }
 
+.trigger-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bm-warn {
+  margin: 0 18px 12px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: var(--warn-soft);
+  border: 1px solid var(--warn-border);
+  color: #92400e;
+  font-size: 12px;
+}
+
 .bm-error {
   margin: 0 18px 12px;
   padding: 8px 10px;
@@ -397,6 +461,27 @@ onMounted(loadRuns)
   border: 1px solid var(--danger-border);
   color: var(--danger);
   font-size: 12px;
+}
+
+.honest-callout {
+  padding: 12px 15px;
+  border-radius: 11px;
+  background: #f8fafc;
+  border: 1px solid var(--border-medium);
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--text-secondary);
+}
+
+.honest-callout strong {
+  color: var(--text-primary);
+}
+
+.table-footnote {
+  margin: 10px 0 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  line-height: 1.5;
 }
 
 .kpi-grid {

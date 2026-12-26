@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import time
+from pathlib import Path
 from typing import Any
 
 from app.agents.context import SharedContext
 from app.llm.client import mllm_client
-from app.llm.simulator import local_engine
 from app.schemas import VisualAgentOutput
 
 VISUAL_SYSTEM_PROMPT = """你是一名客观严谨的“视觉理解 Agent”，服务于图文失实信息（Out-of-Context Misinformation）检测系统。
@@ -61,45 +61,45 @@ class VisualAgent:
 
     async def run(self, ctx: SharedContext) -> VisualAgentOutput:
         t0 = time.perf_counter()
-        if mllm_client.is_live_ready() and ctx.image_path and ctx.image_path.exists() and not ctx.visual_override:
-            user_prompt = "请客观精细解析这张待核验图片的人物外貌与动作、场景环境、画面文字(OCR)及可辨识地标/公众人物线索，严格按 JSON 返回。"
-            parsed, retries = await mllm_client.chat_json(
-                system_prompt=VISUAL_SYSTEM_PROMPT,
-                user_prompt=user_prompt,
-                image_path=ctx.image_path,
-                use_vision=True,
-                temperature=0.1,
-            )
-            meta = local_engine._inspect_image_meta(ctx.image_path)
-            result = VisualAgentOutput(
-                summary=str(parsed.get("summary", "")).strip() or "已解析图像画面内容。",
-                entities=_to_str_list(parsed.get("entities")),
-                scene=str(parsed.get("scene", "")),
-                ocr_text=_to_str_list(parsed.get("ocr_text")),
-                time_weather_cues=str(parsed.get("time_weather_cues", "")),
-                location_cues=str(parsed.get("location_cues", "")),
-                image_meta=meta,
-                retry_count=retries,
-            )
-        else:
-            result = local_engine.analyze_image(
-                image_path=ctx.image_path,
-                caption=ctx.caption,
-                visual_override=ctx.visual_override,
-            )
+        if not mllm_client.is_live_ready():
+            raise RuntimeError("请先在模型配置中填入 API Key")
+        if not ctx.image_path or not ctx.image_path.exists():
+            raise RuntimeError("待核验图片不存在，请重新上传或选择素材。")
 
-        result.latency_ms = max(12, int((time.perf_counter() - t0) * 1000))
+        user_prompt = "请客观精细解析这张待核验图片的人物外貌与动作、场景环境、画面文字(OCR)及可辨识地标/公众人物线索，严格按 JSON 返回。"
+        parsed, retries = await mllm_client.chat_json(
+            system_prompt=VISUAL_SYSTEM_PROMPT,
+            user_prompt=user_prompt,
+            image_path=ctx.image_path,
+            use_vision=True,
+            temperature=0.1,
+        )
+        meta = _inspect_image_meta(ctx.image_path)
+        result = VisualAgentOutput(
+            summary=str(parsed.get("summary", "")).strip() or "已解析图像画面内容。",
+            entities=_to_str_list(parsed.get("entities")),
+            scene=str(parsed.get("scene", "")),
+            ocr_text=_to_str_list(parsed.get("ocr_text")),
+            time_weather_cues=str(parsed.get("time_weather_cues", "")),
+            location_cues=str(parsed.get("location_cues", "")),
+            image_meta=meta,
+            retry_count=retries,
+        )
+
+        result.latency_ms = max(1, int((time.perf_counter() - t0) * 1000))
         ctx.visual_output = result
         return result
 
     async def verify_targeted(self, ctx: SharedContext) -> dict[str, Any]:
         """
-        V4.3 Round-2 Feedback: Contrastive Anti-Sycophancy Targeted Pixel Re-Inspection.
+        Round-2 Feedback: Contrastive Anti-Sycophancy Targeted Pixel Re-Inspection.
         Anchors on the blind Round-1 observation while re-examining the raw photograph against
         the caption's concrete verifiable visual claims.
         """
         t0 = time.perf_counter()
-        if mllm_client.is_live_ready() and ctx.image_path and ctx.image_path.exists() and not ctx.visual_override:
+        if not mllm_client.is_live_ready():
+            raise RuntimeError("请先在模型配置中填入 API Key")
+        if ctx.image_path and ctx.image_path.exists():
             claims = ctx.text_output.key_claims if ctx.text_output else []
             entities = ctx.text_output.subject_entities if ctx.text_output else []
             loc = ctx.text_output.claimed_location if ctx.text_output else ""
@@ -138,27 +138,58 @@ class VisualAgent:
                     "checked_claims": _to_str_list(parsed.get("checked_claims")),
                     "key_findings": _to_str_list(parsed.get("key_findings")),
                     "contradiction_summary": str(parsed.get("contradiction_summary", "")).strip(),
-                    "latency_ms": max(10, int((time.perf_counter() - t0) * 1000)),
+                    "latency_ms": max(1, int((time.perf_counter() - t0) * 1000)),
                 }
                 ctx.targeted_visual_check = check
                 if ctx.visual_output is not None:
                     ctx.visual_output.targeted_visual_check = check
                 return check
-            except Exception:
-                pass
+            except Exception as exc:
+                check = {
+                    "visual_verdict": "COMPATIBLE",
+                    "confidence": 0.5,
+                    "checked_claims": claims[:3],
+                    "key_findings": [f"定向像素复核调用异常，保守沿用首轮盲视结果（{str(exc)[:60]}）。"],
+                    "contradiction_summary": "",
+                    "latency_ms": max(1, int((time.perf_counter() - t0) * 1000)),
+                }
+                ctx.targeted_visual_check = check
+                if ctx.visual_output is not None:
+                    ctx.visual_output.targeted_visual_check = check
+                return check
 
         check = {
             "visual_verdict": "COMPATIBLE",
-            "confidence": 0.65,
-            "checked_claims": ctx.text_output.subject_entities[:3] if ctx.text_output else [],
-            "key_findings": ["离线本地模式下跳过像素级复核，沿用首轮视觉特征与双轮 RAG 证据。"],
+            "confidence": 0.5,
+            "checked_claims": [],
+            "key_findings": ["未找到原图文件，沿用首轮盲视结果。"],
             "contradiction_summary": "",
-            "latency_ms": max(10, int((time.perf_counter() - t0) * 1000)),
+            "latency_ms": max(1, int((time.perf_counter() - t0) * 1000)),
         }
         ctx.targeted_visual_check = check
         if ctx.visual_output is not None:
             ctx.visual_output.targeted_visual_check = check
         return check
+
+
+def _inspect_image_meta(image_path: Path | None) -> dict[str, Any]:
+    if not image_path or not image_path.exists():
+        return {}
+    try:
+        from PIL import Image
+
+        with Image.open(image_path) as img:
+            w, h = img.size
+            fmt = img.format or image_path.suffix.lstrip(".").upper()
+            return {
+                "width": w,
+                "height": h,
+                "format": fmt,
+                "mode": img.mode,
+                "file_size_kb": round(image_path.stat().st_size / 1024.0, 1),
+            }
+    except Exception:
+        return {}
 
 
 def _to_str_list(val: Any) -> list[str]:

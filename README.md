@@ -31,8 +31,10 @@
 | 消融组 3：去单轮补检反馈 | w/o Feedback Loop | 80.00 | 85.71 | 72.00 | 79.87 | 54 / 66 / 9 / 21 | 100.0 | 0.0 | 0.00 | 支持 |
 | 消融组 2：去分步拆解 | w/o Decomposition | 84.67 | 89.39 | 78.67 | 84.61 | 59 / 68 / 7 / 16 | 97.3 | 0.0 | 2.67 | 无 |
 | 消融组 1：去外部 RAG | w/o RAG | 82.67 | 87.69 | 76.00 | 82.59 | 57 / 67 / 8 / 18 | 0.0 | 0.0 | 100.00 | 无 |
-| **核心基线：同基座单模型直判** | **Single-Model Direct (`deepseek-flash`)** | **84.67** | **94.83** | 73.33 | **84.47** | 55 / 72 / 3 / 20 | **0.0** | **0.0** | **100.00** | **无** |
+| **核心基线：同基座单模型直判** | **Single-Model Direct (`deepseek-flash`)** | **84.67** | **94.83** | 73.33 | **84.47** | 55 / 72 / 3 / 20 | **0.0**<sup>\*</sup> | **0.0** | **100.00** | **无** |
 
+> <sup>\*</sup> 注：消融组 1（w/o RAG）与核心基线（Single-Model Direct）按架构定义未接入外部 RAG 知识库，故 Hit@5 恒为 `0.0%`（设计使然，并非检索失效）。
+>
 > **关键实验结论（如实分析）**：
 > 1. **召回率与可解释性优势**：在 150 条均衡集上，多智能体方案达到 **76.00% Recall**（高于单模型直判的 **73.33%**，+2.67%）与 **100.0% 外部证据命中率（Hit@5）**，全程输出结构化三维核验矩阵与档案溯源；相比去反馈消融组（Recall 72.00% / Macro-F1 79.87%），双通道单轮反馈闭环在 **26.0%** 的疑难样本上触发像素复核与视觉补检，实现 **Recall +4.00%、Macro-F1 +0.75%** 的稳定正向增益。
 > 2. **完整版整体 Acc/F1 低于单模型基线的根因（FP=11 vs FP=3）**：扩大样本至 150 条后真实暴露了“盲视视觉信息瓶颈”——第 1 轮盲视解析在不看配文时偶发低把握名人误认或小字 OCR 误读（占 11 例误报中的 9 例），而纯文本仲裁节点无法直接回看原图，且单向门控仅复核首轮判“一致”的样本、未对首轮判“失实”样本回查原图，导致误报高于同时看图看文的单模型直判。该实证发现直接指明了后续“禁止低把握盲视猜名 + 双向像素复核门控”的架构迭代方向。
@@ -59,13 +61,15 @@ ooc-detector/
 │   │   ├── models.py                      # ORM 数据表定义
 │   │   ├── schemas.py                     # Agent JSON 契约与 API 模型
 │   │   ├── llm/
-│   │   │   ├── client.py                  # OpenAI 兼容 MLLM 客户端（思考模型兼容 + JSON 重试）
-│   │   │   └── simulator.py               # 免 Key 离线轻量兜底引擎
+│   │   │   └── client.py                  # OpenAI 兼容 MLLM 客户端（思考模型兼容 + JSON 重试）
 │   │   ├── rag/
 │   │   │   ├── vectorizer.py              # 英文实体加权 + 96维 LSA 混合 FAISS 索引
-│   │   │   └── knowledge_base.py          # 3,500 条六重防同源泄漏 VisualNews 知识库服务
+│   │   │   ├── knowledge_base.py          # 3,500 条六重防同源泄漏 VisualNews 知识库服务
+│   │   │   └── web_search.py              # 演示级实时联网 Wikipedia 检索与相关性过滤
+│   │   ├── utils/
+│   │   │   └── pdf_report.py              # ReportLab 结构化中文 PDF 核查报告导出
 │   │   ├── agents/                        # 四类 Agent、双通道编排引擎与配对消融评测引擎
-│   │   └── api/                           # 检测、同屏对比、SSE 流、知识库、评测与配置路由
+│   │   └── api/                           # 检测、单模型对照、SSE 流、知识库、评测与配置路由
 │   ├── data/
 │   │   ├── visualnews_kb_train.json       # 3,500 条严格防泄漏 VisualNews 训练集知识库
 │   │   ├── newsclippings_eval_subset.json # 200 条官方 NewsCLIPpings 均衡测试池
@@ -94,9 +98,8 @@ ooc-detector/
 ## 四、快速启动与部署
 
 ### 方式 A：Render 一键免费部署
-仓库已配置 `Dockerfile` 与 `render.yaml`。推送至 `main` 分支后触发部署；如需线上默认直连 `deepseek-flash` 或其他 OpenAI 兼容 MLLM API，请在 Render 控制台 **Environment** 面板中设置环境变量（切勿将密钥提交至仓库）：
-- `LLM_MODE=live_mllm`
-- `MLLM_API_BASE=https://www.micuapi.ai/v1`
+仓库已配置 `Dockerfile` 与 `render.yaml`。推送至 `main` 分支后触发部署；如需线上默认直连 `deepseek-flash` 或其他 OpenAI 兼容 MLLM API，请在 Render 控制台 **Environment** 面板中设置环境变量（或进入页面右上角「模型配置」填写，切勿将密钥提交至仓库）：
+- `MLLM_API_BASE=https://api.micuapi.ai/v1`
 - `MLLM_API_KEY=your-api-key`
 - `MLLM_VISION_MODEL=deepseek-flash`
 - `MLLM_TEXT_MODEL=deepseek-flash`

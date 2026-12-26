@@ -226,6 +226,12 @@ select {
   box-shadow: var(--shadow-sm);
 }
 
+.mode-pill-warn {
+  border-color: var(--warn-border);
+  background: var(--warn-soft);
+  color: #92400e;
+}
+
 .mode-dot {
   width: 7px;
   height: 7px;
@@ -235,8 +241,13 @@ select {
 }
 
 .mode-dot.live {
-  background: var(--accent);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
+  background: var(--ok);
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.18);
+}
+
+.mode-dot.unready {
+  background: var(--warn);
+  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.18);
 }
 
 /* Shared Buttons */
@@ -271,9 +282,13 @@ select {
 }
 
 .btn:disabled {
-  opacity: 0.52;
+  background: #e2e8f0;
+  color: #94a3b8;
+  border-color: #cbd5e1;
+  opacity: 0.85;
   cursor: not-allowed;
   box-shadow: none;
+  transform: none;
 }
 
 .btn-primary {
@@ -287,6 +302,16 @@ select {
   background: linear-gradient(180deg, #2563eb 0%, #1d4ed8 100%);
   border-color: #1e40af;
   box-shadow: 0 5px 14px rgba(37, 99, 235, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.btn-primary:disabled {
+  background: #cbd5e1;
+  border-color: #cbd5e1;
+  color: #64748b;
+  opacity: 0.85;
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
 }
 
 .btn-sm {

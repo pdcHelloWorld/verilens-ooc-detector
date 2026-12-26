@@ -72,7 +72,7 @@
           id="btn-start-detect"
           type="button"
           class="btn btn-primary btn-sm dock-btn-primary"
-          :disabled="isRunning || !canSubmit"
+          :disabled="!apiReady || isRunning || !canSubmit"
           @click="$emit('start-detect')"
         >
           <Play v-if="!isRunning || compareLoading" :size="13" />
@@ -84,7 +84,7 @@
           id="btn-start-compare"
           type="button"
           class="btn btn-sm"
-          :disabled="isRunning || !canSubmit"
+          :disabled="!apiReady || isRunning || !canSubmit"
           @click="$emit('start-compare')"
         >
           <GitCompare v-if="!compareLoading" :size="13" />
@@ -92,6 +92,14 @@
           <span>{{ compareLoading ? '对比中...' : '单模型同屏对照' }}</span>
         </button>
       </div>
+    </div>
+
+    <div v-if="!apiReady" class="api-missing-bar">
+      <AlertCircle :size="15" />
+      <span>请先在「模型配置」中填入 API Key，配置完成后即可启用多智能体检测与同屏对照。</span>
+      <button type="button" class="btn btn-xs btn-primary" @click="$emit('open-settings')">
+        去配置 API Key
+      </button>
     </div>
 
     <!-- Pipeline Progress Stepper -->
@@ -614,7 +622,13 @@
                     第 {{ rd.round }} 轮{{ rd.round > 1 ? '（视觉改写补检）' : '（首轮配文检索）' }}
                   </span>
                   <span class="round-meta mono">
-                    阈值 {{ rd.threshold.toFixed(2) }} · 命中 {{ rd.valid_evidences.length }}/{{ rd.top_k_candidates.length }}
+                    阈值 {{ rd.threshold.toFixed(2) }} · VisualNews 知识库
+                    {{ rd.kb_valid_count ?? rd.valid_evidences.filter((e) => e.source_type !== 'live_web').length }} 条<template
+                      v-if="(rd.web_valid_count ?? rd.valid_evidences.filter((e) => e.source_type === 'live_web').length) > 0"
+                    >
+                      · 实时联网 Wikipedia
+                      {{ rd.web_valid_count ?? rd.valid_evidences.filter((e) => e.source_type === 'live_web').length }} 条</template
+                    >
                   </span>
                 </div>
                 <div class="query-list" style="margin-bottom: 8px">
@@ -625,8 +639,9 @@
                 <div class="cand-list">
                   <div v-for="c in rd.top_k_candidates" :key="`${rd.round}-${c.evidence_id}`" class="cand-row">
                     <span class="badge mono" :class="c.passed_threshold ? 'badge-ok' : 'badge-neutral'">
-                      {{ c.evidence_id }}
+                      [{{ c.evidence_id }}]
                     </span>
+                    <span v-if="c.source_type === 'live_web'" class="badge badge-warn">联网</span>
                     <span class="cand-title">{{ c.title }}</span>
                     <span class="cand-score mono" :class="{ pass: c.passed_threshold }">
                       {{ c.similarity_score.toFixed(3) }}
@@ -696,6 +711,7 @@ import {
 
 const props = defineProps({
   nodes: { type: Object, required: true },
+  apiReady: { type: Boolean, default: false },
   isRunning: { type: Boolean, default: false },
   compareLoading: { type: Boolean, default: false },
   canSubmit: { type: Boolean, default: false },
@@ -735,6 +751,7 @@ const emit = defineEmits([
   'restore-pair',
   'start-detect',
   'start-compare',
+  'open-settings',
   'update:enableFeedback',
   'update:enableWebSearch',
 ])
@@ -1140,6 +1157,22 @@ function edgeColor(fromStatus, toStatus) {
 .dock-btn-primary {
   padding-left: 14px;
   padding-right: 14px;
+}
+
+.api-missing-bar {
+  padding: 9px 16px;
+  background: var(--warn-soft);
+  border-bottom: 1px solid var(--warn-border);
+  color: #92400e;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.api-missing-bar .btn {
+  margin-left: auto;
 }
 
 /* Pipeline Stepper */

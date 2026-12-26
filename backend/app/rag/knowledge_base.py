@@ -275,11 +275,11 @@ class KnowledgeBaseService:
         if not self._initialized:
             self.initialize()
 
-        eval_items: list[dict] = []
-        for fname in ("newsclippings_eval_subset.json", "newsclippings_val_subset.json"):
-            p = DATA_DIR / fname
-            if p.exists():
-                eval_items.extend(json.loads(p.read_text(encoding="utf-8")))
+        test_p = DATA_DIR / "newsclippings_eval_subset.json"
+        val_p = DATA_DIR / "newsclippings_val_subset.json"
+        test_items: list[dict] = json.loads(test_p.read_text(encoding="utf-8")) if test_p.exists() else []
+        val_items: list[dict] = json.loads(val_p.read_text(encoding="utf-8")) if val_p.exists() else []
+        eval_items: list[dict] = [*test_items, *val_items]
 
         kb_article_ids = set(self.articles_by_id.keys())
         kb_image_ids = {
@@ -327,6 +327,8 @@ class KnowledgeBaseService:
             "kb_total_articles": len(self.articles_by_id),
             "kb_visualnews_real_articles": real_vn_count,
             "faiss_vector_dim": self.faiss_index.dim,
+            "eval_test_samples": len(test_items),
+            "eval_val_samples": len(val_items),
             "eval_total_samples": len(eval_items),
             "article_id_overlap_count": total_art_overlap,
             "image_id_overlap_count": total_img_overlap,
@@ -335,7 +337,7 @@ class KnowledgeBaseService:
             "anti_leakage_passed": total_art_overlap == 0
             and total_img_overlap == 0
             and len(non_train) == 0,
-            "similarity_threshold": settings.runtime.rag_similarity_threshold,
+            "similarity_threshold": round(float(settings.runtime.rag_similarity_threshold), 2),
             "top_k": settings.runtime.rag_top_k,
         }
 

@@ -102,7 +102,7 @@ class MLLMClient:
 
     def is_live_ready(self) -> bool:
         cfg = settings.runtime
-        return cfg.llm_mode == "live_mllm" and bool(cfg.mllm_api_base.strip()) and (
+        return bool(cfg.mllm_api_base.strip()) and (
             bool(cfg.mllm_api_key.strip())
             or "127.0.0.1" in cfg.mllm_api_base
             or "localhost" in cfg.mllm_api_base

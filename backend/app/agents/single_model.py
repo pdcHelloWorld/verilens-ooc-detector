@@ -4,14 +4,13 @@ import asyncio
 import json
 import time
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from app.agents.orchestrator import orchestrator
 from app.config import DATA_DIR, NEWSCLIPPINGS_IMAGE_DIR, settings
 from app.llm.client import mllm_client
-from app.llm.simulator import local_engine
 from app.rag.knowledge_base import kb_service
 
 SINGLE_MODEL_DIRECT_SYSTEM_PROMPT = """你是一名图文新闻事实核查助手。请仅根据输入的图片和配文，直接判断是否存在“图文不符 / 脱离语境失实（Out-of-Context, OOC）”。
@@ -73,44 +72,35 @@ async def run_single_model_direct(
 ) -> dict[str, Any]:
     """
     Core Baseline: Single-Model Direct Prompting (同基座单模型直判).
-    Calls the configured MLLM directly in 1 shot when live_mllm is ready; falls back to conservative baseline offline.
+    Requires a configured Live MLLM API Key.
     """
     t0 = time.perf_counter()
-    if mllm_client.is_live_ready() and image_path and image_path.exists() and not visual_override:
-        parsed, retries = await mllm_client.chat_json(
-            system_prompt=SINGLE_MODEL_DIRECT_SYSTEM_PROMPT,
-            user_prompt=f"待检图文配文：\n{caption}\n\n请结合图片直接判断是否脱离语境失实，严格输出 JSON。",
-            image_path=image_path,
-            use_vision=True,
-            temperature=0.1,
-        )
-        bin_label = 1 if int(parsed.get("binary_label", 0)) == 1 else 0
-        conf = max(0.0, min(1.0, float(parsed.get("confidence", 0.7))))
-        exp = str(parsed.get("explanation", "")).strip() or "单模型直判完成。"
-        return {
-            "engine_mode": "single_model_direct",
-            "llm_provider": f"live_mllm ({settings.runtime.mllm_vision_model})",
-            "display_status": "INCONSISTENT" if bin_label == 1 else "CONSISTENT",
-            "display_label_zh": "脱离语境失实" if bin_label == 1 else "图文一致",
-            "binary_label": bin_label,
-            "confidence": round(conf, 3),
-            "explanation": exp,
-            "cited_evidence_ids": [],
-            "retry_count": retries,
-            "latency_ms": max(10, int((time.perf_counter() - t0) * 1000)),
-        }
+    if not mllm_client.is_live_ready():
+        raise RuntimeError("请先在模型配置中填入 API Key")
+    if not image_path or not image_path.exists():
+        raise RuntimeError("待核验图片不存在，请重新上传或选择素材。")
 
+    parsed, retries = await mllm_client.chat_json(
+        system_prompt=SINGLE_MODEL_DIRECT_SYSTEM_PROMPT,
+        user_prompt=f"待检图文配文：\n{caption}\n\n请结合图片直接判断是否脱离语境失实，严格输出 JSON。",
+        image_path=image_path,
+        use_vision=True,
+        temperature=0.1,
+    )
+    bin_label = 1 if int(parsed.get("binary_label", 0)) == 1 else 0
+    conf = max(0.0, min(1.0, float(parsed.get("confidence", 0.7))))
+    exp = str(parsed.get("explanation", "")).strip() or "单模型直判完成。"
     return {
         "engine_mode": "single_model_direct",
-        "llm_provider": "local_engine",
-        "display_status": "CONSISTENT",
-        "display_label_zh": "图文一致",
-        "binary_label": 0,
-        "confidence": 0.62,
-        "explanation": "当前处于免 Key 本地兜底模式，单模型直判无外部知识核查且未调用视觉大模型，倾向于输出表面一致（请配置 Live MLLM API 体验真实同屏对比）。",
+        "llm_provider": f"live_mllm ({settings.runtime.mllm_vision_model})",
+        "display_status": "INCONSISTENT" if bin_label == 1 else "CONSISTENT",
+        "display_label_zh": "脱离语境失实" if bin_label == 1 else "图文一致",
+        "binary_label": bin_label,
+        "confidence": round(conf, 3),
+        "explanation": exp,
         "cited_evidence_ids": [],
-        "retry_count": 0,
-        "latency_ms": max(15, int((time.perf_counter() - t0) * 1000)),
+        "retry_count": retries,
+        "latency_ms": max(1, int((time.perf_counter() - t0) * 1000)),
     }
 
 
@@ -524,75 +514,13 @@ async def run_live_newsclippings_benchmark(
         "sample_count": n,
         "positive_count": sum(y_true),
         "negative_count": n - sum(y_true),
-        "similarity_threshold": thr,
+        "similarity_threshold": round(float(thr), 2),
         "anti_leakage_audit": audit,
         "schemes": schemes,
         "case_studies": case_studies,
-        "created_at": datetime.utcnow().isoformat(),
+        "created_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
     (DATA_DIR / "live_benchmark_latest.json").write_text(
         json.dumps(output, ensure_ascii=False, indent=2), encoding="utf-8"
     )
     return output
-
-
-async def run_full_benchmark(
-    run_name: str = "NewsCLIPpings 4K防泄漏KB 本地检索与快速校验",
-    threshold: float | None = None,
-) -> dict[str, Any]:
-    """Offline fallback evaluation on real NewsCLIPpings test subset (without calling paid MLLM API)."""
-    kb_service.initialize()
-    subset_path = DATA_DIR / "newsclippings_eval_subset.json"
-    samples: list[dict[str, Any]] = json.loads(subset_path.read_text(encoding="utf-8"))[:20]
-    thr = settings.runtime.rag_similarity_threshold if threshold is None else threshold
-    audit = kb_service.audit_anti_leakage()
-
-    y_true = [int(s["label"]) for s in samples]
-    n = len(samples)
-    hit_full = 0
-    insuff_full = 0
-    fb_count = 0
-    preds_local: list[int] = []
-
-    for s in samples:
-        txt = local_engine.extract_text(s["caption"])
-        _, valid_r1 = kb_service.search_multi_queries(txt.retrieval_queries, threshold=thr, round_num=1)
-        valid_all = list(valid_r1)
-        if not valid_r1:
-            fb_count += 1
-            vis_stub = local_engine.analyze_image(NEWSCLIPPINGS_IMAGE_DIR / s["image_file"], s["caption"])
-            rw = local_engine.rewrite_queries_for_feedback(vis_stub, txt)
-            _, valid_r2 = kb_service.search_multi_queries(rw, threshold=thr, round_num=2)
-            valid_all.extend(valid_r2)
-        if valid_all:
-            hit_full += 1
-        else:
-            insuff_full += 1
-        preds_local.append(0)
-
-    schemes = [
-        {
-            "key": "multi_agent_full",
-            "name": "本地离线检索校验（无MLLM视觉推理）",
-            "tag": "Offline RAG Recall Check",
-            **_compute_binary_metrics(y_true, preds_local),
-            "hit_at_5": round((hit_full / n) * 100, 2) if n else 0.0,
-            "insufficient_ratio": round((insuff_full / n) * 100, 2) if n else 0.0,
-            "feedback_trigger_rate": round((fb_count / n) * 100, 2) if n else 0.0,
-            "explainable": True,
-        }
-    ]
-    return {
-        "id": str(uuid.uuid4()),
-        "run_name": run_name,
-        "dataset_name": "NewsCLIPpings_Merged_Balanced_Real (Offline Recall Check)",
-        "evaluation_mode": "local_engine",
-        "sample_count": n,
-        "positive_count": sum(y_true),
-        "negative_count": n - sum(y_true),
-        "similarity_threshold": thr,
-        "anti_leakage_audit": audit,
-        "schemes": schemes,
-        "case_studies": [],
-        "created_at": datetime.utcnow().isoformat(),
-    }

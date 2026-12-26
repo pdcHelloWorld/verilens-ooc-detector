@@ -8,8 +8,12 @@ services:
     envVars:
       - key: PORT
         value: "10000"
-      - key: LLM_MODE
-        value: local_engine
+      - key: MLLM_API_BASE
+        value: https://api.micuapi.ai/v1
+      - key: MLLM_VISION_MODEL
+        value: deepseek-flash
+      - key: MLLM_TEXT_MODEL
+        value: deepseek-flash
       - key: RAG_SIMILARITY_THRESHOLD
         value: "0.24"
       - key: RAG_TOP_K

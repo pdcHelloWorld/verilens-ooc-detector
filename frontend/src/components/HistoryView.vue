@@ -3,7 +3,7 @@
     <div class="panel-header hist-header">
       <h2 class="panel-title">
         <History :size="16" />
-        <span>MySQL 检测记录归档（{{ records.length }}）</span>
+        <span>检测记录归档（{{ records.length }}）</span>
       </h2>
       <div class="hist-filters">
         <select v-model="statusFilter" class="select hist-select" @change="loadRecords">
@@ -56,7 +56,12 @@
               <ExternalLink :size="12" />
               回放证据链
             </button>
-            <button type="button" class="btn btn-sm btn-danger-ghost" @click="remove(rec.record_id)">
+            <button
+              type="button"
+              class="btn btn-sm btn-danger-ghost"
+              title="删除该检测记录"
+              @click="remove(rec.record_id)"
+            >
               <Trash2 :size="13" />
             </button>
           </div>
@@ -90,6 +95,9 @@ async function replay(recordId) {
 }
 
 async function remove(recordId) {
+  if (!window.confirm('确认删除这条检测记录吗？删除后无法恢复。')) {
+    return
+  }
   await api.deleteHistory(recordId)
   await loadRecords()
 }
@@ -108,7 +116,23 @@ function statusZh(s) {
 
 function formatTime(iso) {
   if (!iso) return ''
-  return iso.replace('T', ' ').slice(0, 19)
+  const normalized = /Z$|[+-]\d{2}:\d{2}$/.test(iso) ? iso : `${iso}Z`
+  const dt = new Date(normalized)
+  if (Number.isNaN(dt.getTime())) {
+    return `${iso.replace('T', ' ').slice(0, 19)}（北京时间）`
+  }
+  const parts = new Intl.DateTimeFormat('zh-CN', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).formatToParts(dt)
+  const get = (t) => parts.find((p) => p.type === t)?.value || ''
+  return `${get('year')}-${get('month')}-${get('day')} ${get('hour')}:${get('minute')}:${get('second')}（北京时间）`
 }
 
 onMounted(loadRecords)

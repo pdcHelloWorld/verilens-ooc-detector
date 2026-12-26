@@ -27,15 +27,21 @@
       </nav>
 
       <div class="topbar-actions">
-        <button id="btn-open-settings" type="button" class="mode-pill" @click="settingsOpen = true">
-          <span class="mode-dot" :class="{ live: runtimeSettings?.llm_mode === 'live_mllm' }"></span>
+        <button
+          id="btn-open-settings"
+          type="button"
+          class="mode-pill"
+          :class="{ 'mode-pill-warn': !runtimeSettings?.live_mllm_ready }"
+          @click="settingsOpen = true"
+        >
+          <span class="mode-dot" :class="runtimeSettings?.live_mllm_ready ? 'live' : 'unready'"></span>
           <span>
             {{
-              runtimeSettings?.llm_mode === 'live_mllm'
+              runtimeSettings?.live_mllm_ready
                 ? runtimeSettings?.mllm_vision_model === runtimeSettings?.mllm_text_model
-                  ? `API 模式 · ${runtimeSettings?.mllm_text_model || 'Custom'}`
-                  : `API 模式 · ${runtimeSettings?.mllm_vision_model || 'VLM'} / ${runtimeSettings?.mllm_text_model || 'LLM'}`
-                : '本地智能引擎（免Key）'
+                  ? `API 已就绪 · ${runtimeSettings?.mllm_text_model || 'deepseek-flash'}`
+                  : `API 已就绪 · ${runtimeSettings?.mllm_vision_model || 'VLM'} / ${runtimeSettings?.mllm_text_model || 'LLM'}`
+                : '未配置 API Key（点击配置）'
             }}
           </span>
           <Settings :size="13" />
@@ -48,12 +54,19 @@
       <div v-show="activeTab === 'workspace'" class="animate-fade-up">
         <DetectionWorkspace
           :replay-record="replayRecord"
+          :api-ready="Boolean(runtimeSettings?.live_mllm_ready)"
+          @open-settings="settingsOpen = true"
           @detection-complete="handleDetectionComplete"
         />
       </div>
       <transition name="view-fade" mode="out-in">
         <KnowledgeBaseView v-if="activeTab === 'knowledge'" key="knowledge" />
-        <BenchmarkView v-else-if="activeTab === 'benchmark'" key="benchmark" />
+        <BenchmarkView
+          v-else-if="activeTab === 'benchmark'"
+          key="benchmark"
+          :api-ready="Boolean(runtimeSettings?.live_mllm_ready)"
+          @open-settings="settingsOpen = true"
+        />
         <HistoryView
           v-else-if="activeTab === 'history'"
           key="history"

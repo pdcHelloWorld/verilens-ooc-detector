@@ -138,6 +138,24 @@ export const api = {
     return request('/benchmark/dataset')
   },
 
+  async detectSingle(formData) {
+    const resp = await fetch(`${API_BASE}/detect/single`, {
+      method: 'POST',
+      body: formData,
+    })
+    if (!resp.ok) {
+      let msg = `单模型基线对比失败 (${resp.status})`
+      try {
+        const err = await resp.json()
+        msg = err.detail || msg
+      } catch {
+        // ignore
+      }
+      throw new Error(msg)
+    }
+    return resp.json()
+  },
+
   async detectCompare(formData) {
     const resp = await fetch(`${API_BASE}/detect/compare`, {
       method: 'POST',

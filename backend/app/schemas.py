@@ -37,6 +37,7 @@ class RetrievedEvidence(BaseModel):
     location: str = ""
     source_outlet: str = ""
     source_url: str = ""
+    source_type: Literal["knowledge_base", "live_web"] = "knowledge_base"
     similarity_score: float = 0.0
     passed_threshold: bool = False
     round_found: int = 1
@@ -48,6 +49,8 @@ class RetrievalRoundLog(BaseModel):
     queries: list[str]
     top_k_candidates: list[RetrievedEvidence]
     valid_evidences: list[RetrievedEvidence]
+    kb_valid_count: int = 0
+    web_valid_count: int = 0
     max_similarity: float
     threshold: float
     latency_ms: int = 0
@@ -56,6 +59,8 @@ class RetrievalRoundLog(BaseModel):
 class RetrievalAgentOutput(BaseModel):
     rounds: list[RetrievalRoundLog] = Field(default_factory=list)
     final_evidences: list[RetrievedEvidence] = Field(default_factory=list)
+    kb_valid_count: int = 0
+    web_valid_count: int = 0
     total_candidates_scanned: int = 0
     re_retrieval_triggered: bool = False
     latency_ms: int = 0
@@ -143,7 +148,7 @@ class KnowledgeSearchRequest(BaseModel):
 
 
 class SettingsUpdateRequest(BaseModel):
-    llm_mode: Literal["local_engine", "live_mllm"] | None = None
+    llm_mode: Literal["live_mllm"] | None = None
     mllm_api_base: str | None = None
     mllm_api_key: str | None = None
     mllm_vision_model: str | None = None

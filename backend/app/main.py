@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from app.api import benchmark, detect, knowledge, settings as settings_api
 from app.config import NEWSCLIPPINGS_IMAGE_DIR, UPLOAD_DIR, settings
 from app.database import SessionLocal, active_db_backend, init_db
+from app.llm.client import mllm_client
 from app.rag.knowledge_base import kb_service
 
 logging.basicConfig(
@@ -81,7 +82,8 @@ def health_check():
         "status": "ok",
         "version": "5.0.0",
         "db_backend": active_db_backend,
-        "llm_mode": settings.runtime.llm_mode,
+        "llm_mode": "live_mllm",
+        "api_configured": mllm_client.is_live_ready(),
         "kb_articles": len(kb_service.articles_by_id),
         "faiss_dim": kb_service.faiss_index.dim,
     }

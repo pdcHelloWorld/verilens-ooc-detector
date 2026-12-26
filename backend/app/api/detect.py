@@ -15,11 +15,26 @@ from app.agents.orchestrator import orchestrator
 from app.agents.single_model import run_single_model_direct
 from app.config import DATA_DIR, NEWSCLIPPINGS_IMAGE_DIR, UPLOAD_DIR
 from app.database import SessionLocal, get_db
+from app.llm.client import mllm_client
 from app.models import DetectionRecord
 from app.schemas import DetectionResponse
 from app.utils.pdf_report import generate_detection_pdf
 
 router = APIRouter(prefix="/api/v1", tags=["detection"])
+
+
+def _require_api_ready() -> None:
+    if not mllm_client.is_live_ready():
+        raise HTTPException(status_code=400, detail="请先在模型配置中填入 API Key")
+
+
+def _fmt_utc_iso(dt: Any) -> str:
+    if not dt:
+        return ""
+    s = dt.isoformat()
+    if s.endswith("Z") or "+" in s[10:]:
+        return s
+    return s + "Z"
 
 
 async def _resolve_image(
@@ -90,7 +105,6 @@ def get_demo_samples(limit: int = 8) -> list[dict[str, Any]]:
     by_id = {x["sample_id"]: x for x in nc_items}
     safe_limit = max(1, min(int(limit), len(nc_items)))
 
-    # Prioritize diverse high-signal showcase cases at the front of the list
     preferred_ids = [
         "NC_TEST_004",  # OOC: Obama & Netanyahu (Guardian)
         "NC_TEST_016",  # OOC: Kaya Henderson DC Schools (Washington Post)
@@ -144,6 +158,7 @@ async def detect_sync(
     similarity_threshold: float | None = Form(None),
     db: Session = Depends(get_db),
 ) -> DetectionResponse:
+    _require_api_ready()
     if not caption.strip():
         raise HTTPException(status_code=400, detail="请输入待检图文配文内容")
     img_path, img_url, img_hash = await _resolve_image(image, sample_image_file)
@@ -160,6 +175,21 @@ async def detect_sync(
     return resp
 
 
+@router.post("/detect/single")
+async def detect_single_only(
+    caption: str = Form(...),
+    image: UploadFile | None = File(None),
+    sample_image_file: str | None = Form(None),
+) -> dict[str, Any]:
+    """Run ONLY single-model direct baseline without re-running multi-agent or duplicating history."""
+    _require_api_ready()
+    if not caption.strip():
+        raise HTTPException(status_code=400, detail="请输入待检图文配文内容")
+    img_path, _, _ = await _resolve_image(image, sample_image_file)
+    single_res = await run_single_model_direct(image_path=img_path, caption=caption.strip())
+    return {"single_model": single_res}
+
+
 @router.post("/detect/compare")
 async def detect_compare_side_by_side(
     caption: str = Form(...),
@@ -170,6 +200,7 @@ async def detect_compare_side_by_side(
     similarity_threshold: float | None = Form(None),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    _require_api_ready()
     if not caption.strip():
         raise HTTPException(status_code=400, detail="请输入待检图文配文内容")
     img_path, img_url, img_hash = await _resolve_image(image, sample_image_file)
@@ -201,6 +232,7 @@ async def detect_stream(
     enable_web_search: bool = Form(False),
     similarity_threshold: float | None = Form(None),
 ):
+    _require_api_ready()
     if not caption.strip():
         raise HTTPException(status_code=400, detail="请输入待检图文配文内容")
     img_path, img_url, img_hash = await _resolve_image(image, sample_image_file)
@@ -215,7 +247,7 @@ async def detect_stream(
                 enable_feedback=enable_feedback,
                 enable_web_search=enable_web_search,
                 similarity_threshold=similarity_threshold,
-                pacing_ms=220,
+                pacing_ms=0,
             ):
                 if evt["event"] == "workflow_complete":
                     resp_obj = DetectionResponse(**evt["data"])
@@ -272,7 +304,7 @@ def list_history(
                 "retrieval_rounds": r.retrieval_rounds,
                 "evidence_summary": r.evidence_summary,
                 "latency_ms": r.latency_ms,
-                "created_at": r.created_at.isoformat() if r.created_at else "",
+                "created_at": _fmt_utc_iso(r.created_at),
             }
         )
     return out
@@ -301,7 +333,7 @@ def get_history_detail(record_id: str, db: Session = Depends(get_db)) -> dict[st
         "arbitration_output": r.arbitration_output,
         "evidence_summary": r.evidence_summary,
         "latency_ms": r.latency_ms,
-        "created_at": r.created_at.isoformat() if r.created_at else "",
+        "created_at": _fmt_utc_iso(r.created_at),
     }
 
 
@@ -329,7 +361,7 @@ def export_history_pdf(record_id: str, db: Session = Depends(get_db)) -> Respons
         "arbitration_output": r.arbitration_output,
         "evidence_summary": r.evidence_summary,
         "latency_ms": r.latency_ms,
-        "created_at": r.created_at.isoformat() if r.created_at else "",
+        "created_at": _fmt_utc_iso(r.created_at),
     }
     img_disk: Path | None = None
     if r.image_path.startswith("/static/newsclippings/"):

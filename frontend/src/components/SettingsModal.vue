@@ -11,33 +11,8 @@
         </div>
 
       <div class="panel-body modal-body">
-        <!-- Execution Mode Toggle -->
-        <div class="section">
-          <label class="field-label">推理引擎模式</label>
-          <div class="mode-cards">
-            <button
-              type="button"
-              class="mode-card"
-              :class="{ active: form.llm_mode === 'local_engine' }"
-              @click="form.llm_mode = 'local_engine'"
-            >
-              <strong>本地免 Key 智能引擎</strong>
-              <span>零费用离线运行，真实执行 FAISS 检索、单轮补检与三维度仲裁，适合演示与调试</span>
-            </button>
-            <button
-              type="button"
-              class="mode-card"
-              :class="{ active: form.llm_mode === 'live_mllm' }"
-              @click="form.llm_mode = 'live_mllm'"
-            >
-              <strong>自定义 OpenAI 兼容 MLLM API</strong>
-              <span>支持填写任意 OpenAI 协议节点、Base URL、API Key 与视觉/文本模型</span>
-            </button>
-          </div>
-        </div>
-
         <!-- OpenAI-compatible Custom Node Config -->
-        <div class="section api-section" :class="{ dimmed: form.llm_mode !== 'live_mllm' }">
+        <div class="section api-section">
           <div class="section-head">
             <label class="field-label" style="margin: 0">快捷节点预设（点击自动填充 Base URL）</label>
           </div>
@@ -60,9 +35,9 @@
                 id="api-base-input"
                 v-model="form.mllm_api_base"
                 class="input mono"
-                placeholder="例如：https://api.openai.com/v1 或 https://your-relay.com/v1"
+                placeholder="例如：https://api.micuapi.ai/v1 或自定义 OpenAI 兼容节点"
               />
-              <small class="hint">支持填写任意 OpenAI 兼容中转站、DashScope、OpenRouter、硅基流动或本地 Ollama/vLLM 节点。</small>
+              <small class="hint">支持填写 OpenAI 兼容中转站、DashScope、OpenRouter、硅基流动或本地 Ollama/vLLM 节点。</small>
             </div>
 
             <div>
@@ -70,6 +45,9 @@
                 API Key
                 <span v-if="hasSavedKey" class="badge badge-ok" style="margin-left: 6px">
                   已持久化保存 ({{ apiKeyMasked }})
+                </span>
+                <span v-else class="badge badge-warn" style="margin-left: 6px">
+                  尚未配置（检测前必填）
                 </span>
               </label>
               <div class="key-row">
@@ -151,7 +129,15 @@
             </div>
             <div>
               <label class="field-label">余弦相似度阈值</label>
-              <input type="number" step="0.02" min="0.05" max="0.8" v-model.number="form.rag_similarity_threshold" class="input mono" />
+              <input
+                type="number"
+                step="0.02"
+                min="0.05"
+                max="0.8"
+                :value="form.rag_similarity_threshold.toFixed(2)"
+                class="input mono"
+                @change="onThresholdChange"
+              />
             </div>
             <div>
               <label class="field-label">JSON 解析最大重试</label>
@@ -162,7 +148,7 @@
       </div>
 
       <div class="modal-footer">
-        <span class="db-badge mono">持久化存储：{{ activeDbBackend.toUpperCase() }}</span>
+        <span class="db-badge mono">配置已持久化存储</span>
         <div class="footer-btns">
           <span v-if="saveMsg" class="save-msg">{{ saveMsg }}</span>
           <button type="button" class="btn" @click="$emit('close')">取消</button>
@@ -189,9 +175,9 @@ const emit = defineEmits(['close', 'saved'])
 
 const DEFAULT_PRESETS = [
   {
-    id: 'micuapi',
+    id: 'deepseek',
     name: 'DeepSeek 推荐节点 (deepseek-flash)',
-    api_base: 'https://www.micuapi.ai/v1',
+    api_base: 'https://api.micuapi.ai/v1',
     vision_model: 'deepseek-flash',
     text_model: 'deepseek-flash',
   },
@@ -214,7 +200,6 @@ const DEFAULT_PRESETS = [
 const presets = ref([...DEFAULT_PRESETS])
 const hasSavedKey = ref(false)
 const apiKeyMasked = ref('')
-const activeDbBackend = ref('mysql')
 const showKey = ref(false)
 const clearFlag = ref(false)
 
@@ -226,8 +211,8 @@ const saving = ref(false)
 const saveMsg = ref('')
 
 const form = reactive({
-  llm_mode: 'local_engine',
-  mllm_api_base: 'https://www.micuapi.ai/v1',
+  llm_mode: 'live_mllm',
+  mllm_api_base: 'https://api.micuapi.ai/v1',
   mllm_api_key: '',
   mllm_vision_model: 'deepseek-flash',
   mllm_text_model: 'deepseek-flash',
@@ -236,20 +221,29 @@ const form = reactive({
   agent_max_json_retries: 2,
 })
 
+function normalizeThreshold(val) {
+  const n = Number(val)
+  if (Number.isNaN(n)) return 0.24
+  return Math.round(Math.min(0.8, Math.max(0.05, n)) * 100) / 100
+}
+
+function onThresholdChange(e) {
+  form.rag_similarity_threshold = normalizeThreshold(e.target.value)
+}
+
 async function loadSettings() {
   const data = await api.getSettings()
-  form.llm_mode = data.llm_mode
-  form.mllm_api_base = data.mllm_api_base
+  form.llm_mode = 'live_mllm'
+  form.mllm_api_base = data.mllm_api_base || 'https://api.micuapi.ai/v1'
   form.mllm_api_key = ''
-  form.mllm_vision_model = data.mllm_vision_model
-  form.mllm_text_model = data.mllm_text_model
-  form.rag_top_k = data.rag_top_k
-  form.rag_similarity_threshold = data.rag_similarity_threshold
-  form.agent_max_json_retries = data.agent_max_json_retries
+  form.mllm_vision_model = data.mllm_vision_model || 'deepseek-flash'
+  form.mllm_text_model = data.mllm_text_model || 'deepseek-flash'
+  form.rag_top_k = data.rag_top_k || 5
+  form.rag_similarity_threshold = normalizeThreshold(data.rag_similarity_threshold ?? 0.24)
+  form.agent_max_json_retries = data.agent_max_json_retries ?? 2
   hasSavedKey.value = data.has_api_key
   apiKeyMasked.value = data.api_key_masked || ''
-  activeDbBackend.value = data.active_db_backend || 'mysql'
-  presets.value = data.provider_presets || []
+  presets.value = data.provider_presets?.length ? data.provider_presets : [...DEFAULT_PRESETS]
   clearFlag.value = false
   testFeedback.value = null
   saveMsg.value = ''
@@ -316,12 +310,12 @@ async function saveConfig() {
   saveMsg.value = ''
   try {
     const payload = {
-      llm_mode: form.llm_mode,
+      llm_mode: 'live_mllm',
       mllm_api_base: form.mllm_api_base,
       mllm_vision_model: form.mllm_vision_model,
       mllm_text_model: form.mllm_text_model,
       rag_top_k: form.rag_top_k,
-      rag_similarity_threshold: form.rag_similarity_threshold,
+      rag_similarity_threshold: normalizeThreshold(form.rag_similarity_threshold),
       agent_max_json_retries: form.agent_max_json_retries,
     }
     if (clearFlag.value && !form.mllm_api_key) {

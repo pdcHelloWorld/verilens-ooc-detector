@@ -7,9 +7,10 @@
         <div>
           <strong>防同源泄漏知识库核查：{{ stats?.anti_leakage_passed ? '已通过（0 重叠）' : '待核查' }}</strong>
           <div class="audit-sub">
-            FAISS 余弦向量库已索引 <strong>{{ stats?.kb_total_articles || 0 }}</strong> 条训练集新闻档案（维度
-            <span class="mono">{{ stats?.faiss_vector_dim || 0 }}</span>），与评测集
-            {{ stats?.eval_total_samples || 0 }} 条样本文章 ID 交集 =
+            FAISS 余弦向量库已索引 <strong>{{ stats?.kb_total_articles || 0 }}</strong> 条 VisualNews 训练集档案（维度
+            <span class="mono">{{ stats?.faiss_vector_dim || 0 }}</span>），与隔离校验集
+            {{ stats?.eval_total_samples || 220 }} 条（含 {{ stats?.eval_test_samples || 200 }} 条测试池 +
+            {{ stats?.eval_val_samples || 20 }} 条验证集）文章 ID 交集 =
             <span class="mono">{{ stats?.article_id_overlap_count ?? 0 }}</span>、图像 ID 交集 =
             <span class="mono">{{ stats?.image_id_overlap_count ?? 0 }}</span>
           </div>
@@ -93,7 +94,15 @@
 
           <div class="thr-row">
             <span class="field-label" style="margin: 0">余弦相似度过滤阈值：<strong class="mono">{{ testThreshold.toFixed(2) }}</strong></span>
-            <input type="range" min="0.05" max="0.6" step="0.02" v-model.number="testThreshold" @change="runSandboxSearch" />
+            <input
+              type="range"
+              min="0.06"
+              max="0.60"
+              step="0.02"
+              :value="testThreshold"
+              @input="onRangeInput"
+              @change="runSandboxSearch"
+            />
           </div>
 
           <div v-if="searchResults.length" class="sandbox-results">
@@ -180,11 +189,17 @@ const newArt = reactive({
   sceneTagsStr: '',
 })
 
+function onRangeInput(e) {
+  testThreshold.value = Math.round(Number(e.target.value) * 100) / 100
+}
+
 async function loadAll() {
   const [st, list] = await Promise.all([api.getKnowledgeStats(), api.getKnowledge(filterKw.value)])
   stats.value = st
   articles.value = list
-  if (st?.similarity_threshold) testThreshold.value = st.similarity_threshold
+  if (st?.similarity_threshold != null) {
+    testThreshold.value = Math.round(Number(st.similarity_threshold) * 100) / 100
+  }
 }
 
 async function loadArticles() {
@@ -196,7 +211,7 @@ async function runSandboxSearch() {
   const res = await api.searchKnowledge({
     query: testQuery.value.trim(),
     top_k: 5,
-    threshold: testThreshold.value,
+    threshold: Math.round(Number(testThreshold.value) * 100) / 100,
   })
   searchResults.value = res.candidates || []
 }

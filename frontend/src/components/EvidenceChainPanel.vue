@@ -83,9 +83,9 @@
                 </span>
               </div>
               <p class="dim-exp">{{ d.explanation }}</p>
-              <div v-if="d.cited_evidence_ids?.length" class="cite-row">
+              <div v-if="resolveDimCites(d).length" class="cite-row">
                 <button
-                  v-for="cid in d.cited_evidence_ids"
+                  v-for="cid in resolveDimCites(d)"
                   :key="cid"
                   type="button"
                   class="cite-pill mono"
@@ -130,7 +130,11 @@
         <!-- External Evidence Source Cards -->
         <section class="section-block">
           <div class="section-title">
-            <span>RAG 外部溯源证据卡片（{{ evidences.length }} 条通过阈值）</span>
+            <span>
+              外部溯源证据卡片（VisualNews 知识库 {{ kbEvidences.length }} 条<template v-if="webEvidences.length">
+                · 实时联网 Wikipedia {{ webEvidences.length }} 条</template
+              >）
+            </span>
           </div>
           <div v-if="evidences.length === 0" class="no-ev-box">
             无高于余弦相似度阈值的外部知识库证据，系统已自动启用防幻觉保守策略。
@@ -141,13 +145,20 @@
               :id="`ev-card-${ev.evidence_id}`"
               :key="ev.evidence_id"
               class="ev-card"
-              :class="{ highlighted: highlightedId === ev.evidence_id }"
+              :class="{
+                highlighted: highlightedId === ev.evidence_id,
+                'ev-card-web': isWebEvidence(ev),
+              }"
             >
               <div class="ev-head">
                 <div class="ev-id-group">
-                  <span class="badge badge-accent mono">[{{ ev.evidence_id }}]</span>
+                  <span class="badge badge-accent mono ev-id-badge">[{{ ev.evidence_id }}]</span>
+                  <span v-if="citedByDims.has(ev.evidence_id)" class="badge badge-ok">三维引用</span>
+                  <span class="badge" :class="isWebEvidence(ev) ? 'badge-warn' : 'badge-neutral'">
+                    {{ isWebEvidence(ev) ? '实时联网 · Wikipedia' : 'VisualNews 知识库' }}
+                  </span>
                   <span class="badge" :class="ev.round_found > 1 ? 'badge-warn' : 'badge-neutral'">
-                    第{{ ev.round_found }}轮召回
+                    第{{ ev.round_found }}轮
                   </span>
                 </div>
                 <span class="ev-sim mono">相似度 {{ ev.similarity_score.toFixed(3) }}</span>
@@ -205,9 +216,52 @@ const props = defineProps({
 })
 
 const highlightedId = ref('')
+const EVIDENCE_ID_RE = /(VN_TR_\d+|WEB_LIVE_\d+|VN_CUSTOM_[A-Z0-9]+)/g
 
 const arb = computed(() => props.result?.arbitration_output || {})
 const evidences = computed(() => props.result?.retrieval_output?.final_evidences || [])
+const validEvidenceIdSet = computed(() => new Set(evidences.value.map((e) => e.evidence_id)))
+
+function isWebEvidence(ev) {
+  return (
+    ev?.source_type === 'live_web' ||
+    String(ev?.evidence_id || '').startsWith('WEB_LIVE_') ||
+    String(ev?.source_outlet || '').includes('Wikipedia')
+  )
+}
+
+const kbEvidences = computed(() => evidences.value.filter((ev) => !isWebEvidence(ev)))
+const webEvidences = computed(() => evidences.value.filter((ev) => isWebEvidence(ev)))
+
+function resolveDimCites(dim) {
+  const out = []
+  for (const cid of dim?.cited_evidence_ids || []) {
+    const clean = String(cid).replace(/^\[|\]$/g, '').trim()
+    if (clean && !out.includes(clean)) out.push(clean)
+  }
+  const exp = String(dim?.explanation || '')
+  for (const m of exp.matchAll(EVIDENCE_ID_RE)) {
+    const cid = m[1]
+    if (validEvidenceIdSet.value.has(cid) && !out.includes(cid)) {
+      out.push(cid)
+    }
+  }
+  // If dimension references external evidence without explicit ID, show top cited KB IDs
+  if (out.length === 0 && (arb.value?.cited_evidence_ids || []).length > 0 && dim?.status !== 'UNCERTAIN') {
+    for (const cid of (arb.value.cited_evidence_ids || []).slice(0, 2)) {
+      if (!out.includes(cid)) out.push(cid)
+    }
+  }
+  return out
+}
+
+const citedByDims = computed(() => {
+  const s = new Set()
+  for (const d of arb.value?.dimensions || []) {
+    for (const cid of resolveDimCites(d)) s.add(cid)
+  }
+  return s
+})
 
 const verdictClass = computed(() => {
   const s = props.result?.display_status
@@ -594,18 +648,29 @@ function focusEvidence(cid) {
   background: #fafcff;
 }
 
+.ev-card-web {
+  border-color: var(--warn-border);
+  background: #fffdf7;
+}
+
 .ev-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 5px;
+  flex-wrap: wrap;
 }
 
 .ev-id-group {
   display: flex;
   align-items: center;
   gap: 5px;
+  flex-wrap: wrap;
+}
+
+.ev-id-badge {
+  flex-shrink: 0;
 }
 
 .ev-sim {

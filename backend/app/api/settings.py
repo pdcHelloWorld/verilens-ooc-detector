@@ -44,7 +44,7 @@ def _serialize_settings() -> dict[str, Any]:
         "mllm_vision_model": cfg.mllm_vision_model,
         "mllm_text_model": cfg.mllm_text_model,
         "rag_top_k": cfg.rag_top_k,
-        "rag_similarity_threshold": cfg.rag_similarity_threshold,
+        "rag_similarity_threshold": round(float(cfg.rag_similarity_threshold), 2),
         "agent_max_json_retries": cfg.agent_max_json_retries,
         "max_retrieval_rounds": cfg.max_retrieval_rounds,
         "live_mllm_ready": mllm_client.is_live_ready(),
