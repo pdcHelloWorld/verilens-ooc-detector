@@ -31,7 +31,7 @@ async def lifespan(_app: FastAPI):
         db.close()
     kb_service.initialize()
     logger.info(
-        "VeriLens V5.0 Ready | DB=%s | LLM_MODE=%s | KB=%d VisualNews articles",
+        "VeriLens V5.1 Ready | DB=%s | LLM_MODE=%s | KB=%d VisualNews articles",
         active_db_backend,
         settings.runtime.llm_mode,
         len(kb_service.articles_by_id),
@@ -41,8 +41,8 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="基于多智能体的图文失实信息检测系统 API",
-    description="A Multi-Agent System for Detecting Image-Text Inconsistency in Misinformation (V5.0 - 150-Sample NewsCLIPpings Benchmark & 3.5K Anti-Leakage KB)",
-    version="5.0.0",
+    description="A Multi-Agent System for Detecting Image-Text Inconsistency in Misinformation (V5.1 - 150-Sample NewsCLIPpings Benchmark & 3.5K Anti-Leakage KB)",
+    version="5.1.0",
     lifespan=lifespan,
 )
 
@@ -80,7 +80,7 @@ app.include_router(settings_api.router)
 def health_check():
     return {
         "status": "ok",
-        "version": "5.0.0",
+        "version": "5.1.0",
         "db_backend": active_db_backend,
         "llm_mode": "live_mllm",
         "api_configured": mllm_client.is_live_ready(),

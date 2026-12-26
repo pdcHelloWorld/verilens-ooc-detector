@@ -1,14 +1,14 @@
-# VeriLens · 基于多智能体的图文失实信息检测系统（V5.0）
+# VeriLens · 基于多智能体的图文失实信息检测系统（V5.1）
 
 > *A Multi-Agent System for Detecting Image-Text Inconsistency in Misinformation*
 
 ---
 
-## 一、系统简介与 V5.0 核心特性
+## 一、系统简介与 V5.1 核心特性
 
 本系统面向网络传播中隐蔽性极强的 **“图文不符 / 脱离语境（Out-of-Context, OOC）”** 失实信息（如旧图新用、异地事件嫁接、主体张冠李戴），实现了一套免微调、轻量化、可解释的 **“共享上下文 + 顺序主流程 + 双通道跨模态单轮反馈闭环”** 多智能体协同检测框架。
 
-**V5.0 迭代核心升级**：
+**V5.1 迭代核心升级**：
 1. **200 条官方 NewsCLIPpings 测试池与 3,500 条六重防泄漏知识库**：
    - 基于官方 **NewsCLIPpings（Merged/Balanced）** 真实新闻原图构建 200 条 1:1 均衡测试池（保留前 60 条基准样例，固定随机种子均匀无偏新增 140 条，覆盖全部 4 类官方错配子集 `semantics_clip_text_text`、`person_sbert_text_text`、`scene_resnet_place`、`semantics_clip_text_image`）；
    - 重建 **3,500 条 VisualNews 训练集 RAG 知识库**，升级 `audit_anti_leakage()` 至六重防泄漏核验（前缀 ID、原始数字 ID、全部 12,090 个官方 val/test ID、归一化图像路径及 Jaccard≥0.70 近重复句全部 **0 重叠**），SQLite 冷启动峰值内存 **354.4 MB**（稳定低于 Render 512 MB 容器红线）。

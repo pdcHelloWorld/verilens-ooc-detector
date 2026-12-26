@@ -62,7 +62,7 @@ def format_markdown_report(result: dict) -> str:
 
 async def main() -> None:
     parser = argparse.ArgumentParser(description="Run Multi-Agent vs Single-Model & Ablation Benchmark")
-    parser.add_argument("--threshold", type=float, default=0.22, help="RAG cosine similarity threshold")
+    parser.add_argument("--threshold", type=float, default=0.24, help="RAG cosine similarity threshold")
     parser.add_argument(
         "--out-json",
         type=Path,

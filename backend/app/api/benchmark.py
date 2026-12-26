@@ -90,17 +90,38 @@ def get_eval_dataset() -> dict[str, Any]:
 @router.get("/runs")
 async def list_benchmark_runs(db: Session = Depends(get_db)) -> list[dict[str, Any]]:
     live_json_p = DATA_DIR / "live_benchmark_latest.json"
+    canonical_id: str | None = None
     if live_json_p.exists():
         live_data = json.loads(live_json_p.read_text(encoding="utf-8"))
-        exists = db.query(BenchmarkRun).filter(BenchmarkRun.id == live_data["id"]).first()
+        canonical_id = live_data["id"]
+        exists = db.query(BenchmarkRun).filter(BenchmarkRun.id == canonical_id).first()
         if not exists:
             _persist_run(db, live_data)
+        else:
+            # Keep archived canonical run synced with live_benchmark_latest.json
+            exists.run_name = live_data["run_name"]
+            exists.dataset_name = live_data["dataset_name"]
+            exists.sample_count = live_data["sample_count"]
+            exists.similarity_threshold = round(float(live_data["similarity_threshold"]), 2)
+            exists.metrics_json = {
+                "schemes": live_data["schemes"],
+                "anti_leakage_audit": live_data["anti_leakage_audit"],
+                "positive_count": live_data["positive_count"],
+                "negative_count": live_data["negative_count"],
+                "model_name": live_data.get("model_name", "deepseek-flash"),
+                "evaluation_mode": "live_mllm",
+            }
+            exists.case_studies_json = live_data.get("case_studies", [])
+            db.commit()
 
     rows = db.query(BenchmarkRun).order_by(BenchmarkRun.created_at.desc()).limit(20).all()
     filtered = [
         r for r in rows if (r.metrics_json or {}).get("evaluation_mode") == "live_mllm"
-    ][:12]
-    return [_row_to_dict(r) for r in filtered]
+    ]
+    # Guarantee canonical 150-sample archived run appears first by default
+    if canonical_id:
+        filtered.sort(key=lambda r: (r.id != canonical_id,))
+    return [_row_to_dict(r) for r in filtered[:12]]
 
 
 @router.post("/run")

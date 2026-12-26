@@ -175,7 +175,7 @@ const emit = defineEmits(['close', 'saved'])
 
 const DEFAULT_PRESETS = [
   {
-    id: 'deepseek',
+    id: 'micuapi',
     name: 'DeepSeek 推荐节点 (deepseek-flash)',
     api_base: 'https://api.micuapi.ai/v1',
     vision_model: 'deepseek-flash',
@@ -194,6 +194,27 @@ const DEFAULT_PRESETS = [
     api_base: 'https://api.openai.com/v1',
     vision_model: 'gpt-4o',
     text_model: 'gpt-4o-mini',
+  },
+  {
+    id: 'siliconflow',
+    name: '硅基流动 (SiliconFlow)',
+    api_base: 'https://api.siliconflow.cn/v1',
+    vision_model: 'Qwen/Qwen2.5-VL-72B-Instruct',
+    text_model: 'Qwen/Qwen2.5-72B-Instruct',
+  },
+  {
+    id: 'openrouter',
+    name: 'OpenRouter 多模型聚合',
+    api_base: 'https://openrouter.ai/api/v1',
+    vision_model: 'openai/gpt-4o',
+    text_model: 'google/gemini-2.5-flash',
+  },
+  {
+    id: 'ollama',
+    name: '本地 Ollama / vLLM (OpenAI 兼容)',
+    api_base: 'http://127.0.0.1:11434/v1',
+    vision_model: 'qwen2.5vl:7b',
+    text_model: 'qwen2.5:7b',
   },
 ]
 

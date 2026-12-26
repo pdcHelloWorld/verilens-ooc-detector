@@ -82,6 +82,18 @@ class RuntimeConfig(BaseModel):
     max_retrieval_rounds: int = 2
 
 
+def _resolve_default_rag_threshold() -> float:
+    explicit = os.getenv("VERILENS_RAG_THRESHOLD", "").strip()
+    if explicit:
+        return round(float(explicit), 2)
+    legacy = os.getenv("RAG_SIMILARITY_THRESHOLD", "").strip()
+    if legacy:
+        val = round(float(legacy), 2)
+        # Upgrade stale V3/V4 Render env var default (0.22) cleanly to V5.1 canonical 0.24
+        return 0.24 if val == 0.22 else val
+    return 0.24
+
+
 class AppSettings:
     def __init__(self) -> None:
         self.database_url: str = os.getenv(
@@ -99,7 +111,7 @@ class AppSettings:
             mllm_vision_model=os.getenv("MLLM_VISION_MODEL", "deepseek-flash"),
             mllm_text_model=os.getenv("MLLM_TEXT_MODEL", "deepseek-flash"),
             rag_top_k=int(os.getenv("RAG_TOP_K", "5")),
-            rag_similarity_threshold=round(float(os.getenv("RAG_SIMILARITY_THRESHOLD", "0.24")), 2),
+            rag_similarity_threshold=_resolve_default_rag_threshold(),
             agent_max_json_retries=int(os.getenv("AGENT_MAX_JSON_RETRIES", "2")),
             max_retrieval_rounds=int(os.getenv("MAX_RETRIEVAL_ROUNDS", "2")),
         )

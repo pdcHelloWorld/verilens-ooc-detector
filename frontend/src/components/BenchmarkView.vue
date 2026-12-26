@@ -4,7 +4,7 @@
     <div class="panel">
       <div class="bm-toolbar">
         <div>
-          <h2 class="bm-title">NewsCLIPpings 对比评测与三组消融实验（V5.0 · 归档实测 150 条）</h2>
+          <h2 class="bm-title">NewsCLIPpings 对比评测与三组消融实验（V5.1 · 归档实测 150 条）</h2>
           <p class="bm-sub">
             基于官方 NewsCLIPpings 真图（隔离测试池 200 条，归档实测 150 条 1:1 均衡集）与 VisualNews 3,500 条防同源泄漏知识库（deepseek-flash），支持论文三线表一键导出
           </p>
@@ -143,14 +143,14 @@
                 <div class="bar-track">
                   <div class="bar-fill acc" :class="{ highlight: sc.key === 'multi_agent_full' }" :style="{ width: `${sc.accuracy}%` }"></div>
                 </div>
-                <span class="metric-num mono">{{ sc.accuracy.toFixed(1) }}%</span>
+                <span class="metric-num mono">{{ sc.accuracy.toFixed(2) }}%</span>
               </div>
               <div class="metric-bar-row">
                 <span class="metric-tag">F1</span>
                 <div class="bar-track">
                   <div class="bar-fill f1" :class="{ highlight: sc.key === 'multi_agent_full' }" :style="{ width: `${sc.macro_f1}%` }"></div>
                 </div>
-                <span class="metric-num mono">{{ sc.macro_f1.toFixed(1) }}%</span>
+                <span class="metric-num mono">{{ sc.macro_f1.toFixed(2) }}%</span>
               </div>
             </div>
 

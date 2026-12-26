@@ -120,7 +120,7 @@ def test_health_and_pure_visualnews_anti_leakage():
         assert r.status_code == 200
         body = r.json()
         assert body["status"] == "ok"
-        assert body["version"] == "5.0.0"
+        assert body["version"] == "5.1.0"
         assert body["llm_mode"] == "live_mllm"
         assert "api_configured" in body
         assert body["kb_articles"] >= 3500
@@ -253,10 +253,22 @@ def test_sse_streaming_endpoint():
 
 
 def test_settings_micuapi_default_and_threshold_rounding():
+    import os
+    from app.config import _resolve_default_rag_threshold
+
     primary = OPENAI_PROVIDER_PRESETS[0]
     assert primary["api_base"] == "https://api.micuapi.ai/v1"
     assert primary["vision_model"] == "deepseek-flash"
     assert primary["text_model"] == "deepseek-flash"
+
+    # Exact provider preset allowlist (Ollama/vLLM preserved)
+    preset_ids = [p["id"] for p in OPENAI_PROVIDER_PRESETS]
+    assert preset_ids == ["micuapi", "dashscope", "openai", "siliconflow", "openrouter", "ollama"]
+
+    # Stale V3/V4 Render env var RAG_SIMILARITY_THRESHOLD=0.22 upgrades cleanly to 0.24
+    with patch.dict(os.environ, {"RAG_SIMILARITY_THRESHOLD": "0.22"}, clear=False):
+        os.environ.pop("VERILENS_RAG_THRESHOLD", None)
+        assert _resolve_default_rag_threshold() == 0.24
 
     default_cfg = RuntimeConfig()
     assert default_cfg.mllm_api_base == "https://api.micuapi.ai/v1"
@@ -317,10 +329,18 @@ def test_knowledge_crud_and_benchmark_export_footnote():
 
         runs = client.get("/api/v1/benchmark/runs").json()
         assert len(runs) >= 1
-        assert runs[0]["anti_leakage_verified"] is True
+        top_run = runs[0]
+        assert top_run["anti_leakage_verified"] is True
+        assert top_run["sample_count"] == 150
+        assert top_run["similarity_threshold"] == 0.24
+        schemes_by_key = {s["key"]: s for s in top_run["metrics"]["schemes"]}
+        assert schemes_by_key["multi_agent_full"]["accuracy"] == 80.67
+        assert schemes_by_key["multi_agent_full"]["recall"] == 76.0
+        assert schemes_by_key["single_model_baseline"]["accuracy"] == 84.67
+        assert schemes_by_key["single_model_baseline"]["recall"] == 73.33
         assert all(r["metrics"].get("evaluation_mode") == "live_mllm" for r in runs)
 
-        exp = client.get(f"/api/v1/benchmark/export/{runs[0]['id']}")
+        exp = client.get(f"/api/v1/benchmark/export/{top_run['id']}")
         assert exp.status_code == 200
         assert "Macro-F1" in exp.text
         assert "Hit@5 恒为 0.0%" in exp.text

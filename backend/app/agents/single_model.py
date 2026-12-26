@@ -145,11 +145,11 @@ async def run_ablation_no_decomp_live(
 
 
 async def run_live_newsclippings_benchmark(
-    max_samples: int = 60,
+    max_samples: int = 150,
     threshold: float | None = None,
     concurrency: int = 5,
     run_name: str | None = None,
-    cache_namespace: str = "v4",
+    cache_namespace: str = "v5_200",
     seed_from_namespace: str | None = None,
 ) -> dict[str, Any]:
     """
