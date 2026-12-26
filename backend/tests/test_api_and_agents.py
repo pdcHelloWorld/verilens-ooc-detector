@@ -197,3 +197,35 @@ def test_v5_deepseek_default_preset_and_arbitration_label_sync():
     )
     assert arb.display_status == "INCONSISTENT"
     assert arb.binary_label == 1
+
+
+def test_v5_pdf_export_and_web_search_toggle():
+    with TestClient(app) as client:
+        prev_mode = settings.runtime.llm_mode
+        settings.runtime.llm_mode = "local_engine"
+        try:
+            samples = client.get("/api/v1/samples").json()
+            s_bush = next(s for s in samples if s["id"] == "NC_TEST_003")
+            r = client.post(
+                "/api/v1/detect",
+                data={
+                    "caption": s_bush["caption"],
+                    "sample_image_file": s_bush["image_file"],
+                    "enable_feedback": "true",
+                    "enable_web_search": "true",
+                },
+            )
+            assert r.status_code == 200
+            data = r.json()
+            rid = data["record_id"]
+
+            pdf_resp = client.get(f"/api/v1/history/{rid}/export-pdf")
+            assert pdf_resp.status_code == 200
+            assert "application/pdf" in pdf_resp.headers["content-type"]
+            assert pdf_resp.content.startswith(b"%PDF-")
+            assert len(pdf_resp.content) > 2000
+
+            client.delete(f"/api/v1/history/{rid}")
+        finally:
+            settings.runtime.llm_mode = prev_mode
+

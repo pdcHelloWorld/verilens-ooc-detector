@@ -89,6 +89,7 @@ class MultiAgentOrchestrator:
         caption: str,
         use_rag: bool = True,
         enable_feedback: bool = True,
+        enable_web_search: bool = False,
         visual_override: dict[str, Any] | None = None,
         similarity_threshold: float | None = None,
         pacing_ms: int = 220,
@@ -105,6 +106,7 @@ class MultiAgentOrchestrator:
             engine_mode="multi_agent",
             use_rag=use_rag,
             enable_feedback=enable_feedback,
+            enable_web_search=enable_web_search,
             visual_override=visual_override,
             similarity_threshold=similarity_threshold,
         )
@@ -377,6 +379,7 @@ class MultiAgentOrchestrator:
         caption: str,
         use_rag: bool = True,
         enable_feedback: bool = True,
+        enable_web_search: bool = False,
         visual_override: dict[str, Any] | None = None,
         similarity_threshold: float | None = None,
     ) -> DetectionResponse:
@@ -387,6 +390,7 @@ class MultiAgentOrchestrator:
             caption=caption,
             use_rag=use_rag,
             enable_feedback=enable_feedback,
+            enable_web_search=enable_web_search,
             visual_override=visual_override,
             similarity_threshold=similarity_threshold,
             pacing_ms=0,

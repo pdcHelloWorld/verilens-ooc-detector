@@ -85,6 +85,10 @@ export const api = {
     return request(`/history/${encodeURIComponent(recordId)}`)
   },
 
+  getHistoryPdfExportUrl(recordId) {
+    return `${API_BASE}/history/${encodeURIComponent(recordId)}/export-pdf`
+  },
+
   deleteHistory(recordId) {
     return request(`/history/${encodeURIComponent(recordId)}`, { method: 'DELETE' })
   },

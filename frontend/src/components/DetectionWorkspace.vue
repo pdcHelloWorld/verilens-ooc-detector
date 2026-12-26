@@ -355,6 +355,7 @@
         :compare-loading="compareLoading"
         :can-submit="canSubmit"
         :enable-feedback="enableFeedback"
+        :enable-web-search="enableWebSearch"
         :has-result="!!result"
         :total-latency-ms="result?.latency_ms || 0"
         :feedback-triggered="feedbackTriggered"
@@ -365,6 +366,7 @@
         :pair-status="pairStatus"
         :drag-state="dragState"
         @update:enable-feedback="enableFeedback = $event"
+        @update:enable-web-search="enableWebSearch = $event"
         @drop-image-asset="applyImageAsset"
         @drop-text-asset="applyTextAsset"
         @drop-pair-asset="applyPairAsset"
@@ -438,6 +440,7 @@ const activeTextOutlet = ref('')
 const caption = ref('')
 
 const enableFeedback = ref(true)
+const enableWebSearch = ref(false)
 const isLocalFileDragging = ref(false)
 const isRunning = ref(false)
 const compareLoading = ref(false)
@@ -762,6 +765,7 @@ function buildFormData() {
   const formData = new FormData()
   formData.append('caption', caption.value.trim())
   formData.append('enable_feedback', String(enableFeedback.value))
+  formData.append('enable_web_search', String(enableWebSearch.value))
   if (uploadedFile.value) {
     formData.append('image', uploadedFile.value)
   } else if (sampleImageFile.value) {

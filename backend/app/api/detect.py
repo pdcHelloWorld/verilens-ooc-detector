@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.agents.orchestrator import orchestrator
@@ -17,6 +17,7 @@ from app.config import DATA_DIR, NEWSCLIPPINGS_IMAGE_DIR, UPLOAD_DIR
 from app.database import SessionLocal, get_db
 from app.models import DetectionRecord
 from app.schemas import DetectionResponse
+from app.utils.pdf_report import generate_detection_pdf
 
 router = APIRouter(prefix="/api/v1", tags=["detection"])
 
@@ -139,6 +140,7 @@ async def detect_sync(
     image: UploadFile | None = File(None),
     sample_image_file: str | None = Form(None),
     enable_feedback: bool = Form(True),
+    enable_web_search: bool = Form(False),
     similarity_threshold: float | None = Form(None),
     db: Session = Depends(get_db),
 ) -> DetectionResponse:
@@ -151,6 +153,7 @@ async def detect_sync(
         caption=caption.strip(),
         use_rag=True,
         enable_feedback=enable_feedback,
+        enable_web_search=enable_web_search,
         similarity_threshold=similarity_threshold,
     )
     _persist_detection(db, resp, img_hash)
@@ -163,6 +166,7 @@ async def detect_compare_side_by_side(
     image: UploadFile | None = File(None),
     sample_image_file: str | None = Form(None),
     enable_feedback: bool = Form(True),
+    enable_web_search: bool = Form(False),
     similarity_threshold: float | None = Form(None),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
@@ -177,6 +181,7 @@ async def detect_compare_side_by_side(
         caption=caption.strip(),
         use_rag=True,
         enable_feedback=enable_feedback,
+        enable_web_search=enable_web_search,
         similarity_threshold=similarity_threshold,
     )
     single_res, multi_res = await asyncio.gather(single_task, multi_task)
@@ -193,6 +198,7 @@ async def detect_stream(
     image: UploadFile | None = File(None),
     sample_image_file: str | None = Form(None),
     enable_feedback: bool = Form(True),
+    enable_web_search: bool = Form(False),
     similarity_threshold: float | None = Form(None),
 ):
     if not caption.strip():
@@ -207,6 +213,7 @@ async def detect_stream(
                 caption=caption.strip(),
                 use_rag=True,
                 enable_feedback=enable_feedback,
+                enable_web_search=enable_web_search,
                 similarity_threshold=similarity_threshold,
                 pacing_ms=220,
             ):
@@ -296,6 +303,46 @@ def get_history_detail(record_id: str, db: Session = Depends(get_db)) -> dict[st
         "latency_ms": r.latency_ms,
         "created_at": r.created_at.isoformat() if r.created_at else "",
     }
+
+
+@router.get("/history/{record_id}/export-pdf")
+def export_history_pdf(record_id: str, db: Session = Depends(get_db)) -> Response:
+    r = db.query(DetectionRecord).filter(DetectionRecord.id == record_id).first()
+    if not r:
+        raise HTTPException(status_code=404, detail="未找到该检测记录")
+
+    rec_dict = {
+        "record_id": r.id,
+        "image_url": r.image_path,
+        "caption": r.caption,
+        "engine_mode": r.engine_mode,
+        "llm_provider": r.llm_provider,
+        "display_status": r.display_status,
+        "binary_label": r.binary_label,
+        "confidence": r.confidence,
+        "insufficient_evidence": r.insufficient_evidence,
+        "re_retrieval_triggered": r.re_retrieval_triggered,
+        "retrieval_rounds": r.retrieval_rounds,
+        "visual_output": r.visual_output,
+        "text_output": r.text_output,
+        "retrieval_output": r.retrieval_output,
+        "arbitration_output": r.arbitration_output,
+        "evidence_summary": r.evidence_summary,
+        "latency_ms": r.latency_ms,
+        "created_at": r.created_at.isoformat() if r.created_at else "",
+    }
+    img_disk: Path | None = None
+    if r.image_path.startswith("/static/newsclippings/"):
+        img_disk = NEWSCLIPPINGS_IMAGE_DIR / Path(r.image_path).name
+    elif r.image_path.startswith("/static/uploads/"):
+        img_disk = UPLOAD_DIR / Path(r.image_path).name
+
+    pdf_bytes = generate_detection_pdf(rec_dict, image_path=img_disk)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="verilens_report_{record_id[:8]}.pdf"'},
+    )
 
 
 @router.delete("/history/{record_id}")

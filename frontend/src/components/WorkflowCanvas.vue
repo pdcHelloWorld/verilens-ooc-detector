@@ -53,6 +53,21 @@
           <span>双通道补检</span>
         </label>
 
+        <label
+          class="feedback-chip"
+          :class="{ active: enableWebSearch }"
+          title="演示开关（默认关闭）：开启后同步调用公开 Wikipedia 接口补充实时联网证据；离线评测严格关闭以防同源泄漏"
+        >
+          <input
+            id="toggle-web-search"
+            type="checkbox"
+            :checked="enableWebSearch"
+            :disabled="isRunning"
+            @change="$emit('update:enableWebSearch', $event.target.checked)"
+          />
+          <span>联网检索</span>
+        </label>
+
         <button
           id="btn-start-detect"
           type="button"
@@ -685,6 +700,7 @@ const props = defineProps({
   compareLoading: { type: Boolean, default: false },
   canSubmit: { type: Boolean, default: false },
   enableFeedback: { type: Boolean, default: true },
+  enableWebSearch: { type: Boolean, default: false },
   hasResult: { type: Boolean, default: false },
   totalLatencyMs: { type: Number, default: 0 },
   feedbackTriggered: { type: Boolean, default: false },
@@ -720,6 +736,7 @@ const emit = defineEmits([
   'start-detect',
   'start-compare',
   'update:enableFeedback',
+  'update:enableWebSearch',
 ])
 
 const selectedNode = ref('visual_agent')

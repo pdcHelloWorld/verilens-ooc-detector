@@ -43,6 +43,15 @@
             <div class="hist-summary">{{ rec.evidence_summary }}</div>
           </div>
           <div class="hist-actions">
+            <a
+              :href="api.getHistoryPdfExportUrl(rec.record_id)"
+              download
+              class="btn btn-sm"
+              title="下载 PDF 核查报告"
+            >
+              <Download :size="12" />
+              PDF
+            </a>
             <button type="button" class="btn btn-sm btn-primary" @click="replay(rec.record_id)">
               <ExternalLink :size="12" />
               回放证据链
@@ -59,7 +68,7 @@
 
 <script setup>
 import { onMounted, ref } from 'vue'
-import { ExternalLink, History, Trash2 } from 'lucide-vue-next'
+import { Download, ExternalLink, History, Trash2 } from 'lucide-vue-next'
 import { api } from '../api/client'
 
 const emit = defineEmits(['replay-record'])

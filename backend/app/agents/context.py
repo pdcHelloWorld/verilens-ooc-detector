@@ -24,6 +24,7 @@ class SharedContext:
     engine_mode: str = "multi_agent"
     use_rag: bool = True
     enable_feedback: bool = True
+    enable_web_search: bool = False
     visual_override: dict[str, Any] | None = None
     similarity_threshold: float | None = None
 

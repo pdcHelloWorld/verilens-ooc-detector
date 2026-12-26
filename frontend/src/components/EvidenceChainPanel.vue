@@ -5,9 +5,21 @@
         <ShieldCheck :size="16" />
         <span>裁决结论与可解释证据链</span>
       </h2>
-      <span v-if="result" class="badge badge-neutral mono">
-        Binary={{ result.binary_label }}
-      </span>
+      <div v-if="result" class="ev-header-actions" style="display:flex;align-items:center;gap:6px">
+        <a
+          v-if="result.record_id"
+          :href="api.getHistoryPdfExportUrl(result.record_id)"
+          download
+          class="btn btn-xs"
+          title="导出结构化 PDF 核查报告"
+        >
+          <Download :size="12" />
+          导出 PDF
+        </a>
+        <span class="badge badge-neutral mono">
+          Binary={{ result.binary_label }}
+        </span>
+      </div>
     </div>
 
     <div class="panel-body">
@@ -152,6 +164,15 @@
                 <span><Calendar :size="12" /> {{ ev.publish_date || '未知日期' }}</span>
                 <span><MapPin :size="12" /> {{ ev.location || '未知地点' }}</span>
                 <span><Newspaper :size="12" /> {{ ev.source_outlet || '归档语料' }}</span>
+                <a
+                  v-if="ev.source_url"
+                  :href="ev.source_url"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style="color:var(--accent);text-decoration:underline;display:inline-flex;align-items:center;gap:3px"
+                >
+                  <ExternalLink :size="11" /> 原文链接
+                </a>
               </div>
             </article>
           </div>
@@ -167,6 +188,8 @@ import {
   AlertTriangle,
   Calendar,
   CheckCircle2,
+  Download,
+  ExternalLink,
   FileSearch,
   Loader2,
   MapPin,
@@ -174,6 +197,7 @@ import {
   ShieldAlert,
   ShieldCheck,
 } from 'lucide-vue-next'
+import { api } from '../api/client'
 
 const props = defineProps({
   result: { type: Object, default: null },

@@ -5,6 +5,7 @@ import time
 from app.agents.context import SharedContext
 from app.config import settings
 from app.rag.knowledge_base import kb_service
+from app.rag.web_search import search_live_web_evidence
 from app.schemas import RetrievalAgentOutput, RetrievalRoundLog, RetrievedEvidence
 
 
@@ -32,6 +33,12 @@ class RetrievalAgent:
             threshold=threshold,
             round_num=round_num,
         )
+        if ctx.enable_web_search and round_num == 1:
+            web_hits = await search_live_web_evidence(queries=queries, max_results=3, round_num=round_num)
+            if web_hits:
+                candidates = list(candidates) + web_hits
+                valid = list(valid) + web_hits
+
         max_sim = max((c.similarity_score for c in candidates), default=0.0)
         elapsed = max(5, int((time.perf_counter() - t0) * 1000))
 
