@@ -67,14 +67,24 @@ def encode_image_to_data_url(image_path: str | Path, max_side: int = 1024) -> st
         return f"data:{mime};base64,{b64}"
 
 
+def _is_google_aistudio(base_url: str) -> bool:
+    return "generativelanguage.googleapis.com" in (base_url or "").lower()
+
+
 def normalize_openai_base_url(base_url: str) -> str:
-    """Normalize user-entered Base URL for OpenAI-compatible endpoints."""
+    """Normalize user-entered Base URL for OpenAI-compatible endpoints (including Google AI Studio)."""
     url = (base_url or "").strip().rstrip("/")
     if not url:
         return "https://api.openai.com/v1"
     for suffix in ("/chat/completions", "/completions", "/models"):
         if url.endswith(suffix):
             url = url[: -len(suffix)].rstrip("/")
+    # Auto-append /v1beta/openai for Google AI Studio Gemini API OpenAI-compatibility layer
+    if _is_google_aistudio(url) and not url.endswith("/openai"):
+        if url.endswith("/v1beta") or url.endswith("/v1"):
+            url = f"{url}/openai"
+        else:
+            url = f"{url}/v1beta/openai"
     return url
 
 
@@ -96,7 +106,8 @@ def _extract_message_text(msg: Any) -> str:
 class MLLMClient:
     """
     OpenAI-compatible MLLM client supporting custom Base URL & API Key (DeepSeek deepseek-flash,
-    OpenAI, DashScope/Qwen-VL, OpenRouter, SiliconFlow, local Ollama/vLLM, etc.).
+    Google AI Studio Gemini 3.5 Flash-Lite, OpenAI, DashScope/Qwen-VL, OpenRouter, SiliconFlow,
+    local Ollama/vLLM, etc.).
     Fully compatible with reasoning/thinking models and strict JSON retry (up to AGENT_MAX_JSON_RETRIES=2).
     """
 
@@ -137,8 +148,11 @@ class MLLMClient:
         """
         cfg = settings.runtime
         resolved_base = normalize_openai_base_url(cfg.mllm_api_base)
+        is_google = _is_google_aistudio(resolved_base)
         client = self._build_client(api_base=resolved_base)
-        model = cfg.mllm_vision_model if use_vision else cfg.mllm_text_model
+        model = (cfg.mllm_vision_model if use_vision else cfg.mllm_text_model).strip()
+        if is_google and model.startswith("models/"):
+            model = model[len("models/") :]
         max_retries = max(0, cfg.agent_max_json_retries)
 
         if use_vision and image_path is not None:
@@ -158,12 +172,15 @@ class MLLMClient:
         last_err: Exception | None = None
         for attempt in range(max_retries + 1):
             try:
-                resp = await client.chat.completions.create(
-                    model=model,
-                    messages=messages,
-                    temperature=temperature,
-                    max_tokens=max_tokens,
-                )
+                req_kwargs: dict[str, Any] = {
+                    "model": model,
+                    "messages": messages,
+                    "max_tokens": max_tokens,
+                }
+                # Gemini 3.5 Flash-Lite / 3.6+ deprecates custom temperature on Google AI Studio
+                if not is_google:
+                    req_kwargs["temperature"] = temperature
+                resp = await client.chat.completions.create(**req_kwargs)
                 msg = resp.choices[0].message
                 raw = _extract_message_text(msg)
                 parsed = extract_json_object(raw)
@@ -192,8 +209,11 @@ class MLLMClient:
     ) -> dict[str, Any]:
         cfg = settings.runtime
         resolved_base = normalize_openai_base_url(api_base or cfg.mllm_api_base)
+        is_google = _is_google_aistudio(resolved_base)
         resolved_key = (api_key if api_key is not None else cfg.mllm_api_key).strip()
         resolved_model = (model or cfg.mllm_text_model).strip()
+        if is_google and resolved_model.startswith("models/"):
+            resolved_model = resolved_model[len("models/") :]
         if not resolved_key and "127.0.0.1" not in resolved_base and "localhost" not in resolved_base:
             return {
                 "ok": False,
@@ -202,12 +222,14 @@ class MLLMClient:
             }
         try:
             client = self._build_client(api_base=resolved_base, api_key=resolved_key)
-            resp = await client.chat.completions.create(
-                model=resolved_model,
-                messages=[{"role": "user", "content": '请仅回复 JSON: {"status":"ok"}'}],
-                max_tokens=1024,
-                temperature=0.1,
-            )
+            req_kwargs: dict[str, Any] = {
+                "model": resolved_model,
+                "messages": [{"role": "user", "content": '请仅回复 JSON: {"status":"ok"}'}],
+                "max_tokens": 1024,
+            }
+            if not is_google:
+                req_kwargs["temperature"] = 0.1
+            resp = await client.chat.completions.create(**req_kwargs)
             txt = _extract_message_text(resp.choices[0].message)
             return {
                 "ok": True,
@@ -228,13 +250,20 @@ class MLLMClient:
     ) -> dict[str, Any]:
         cfg = settings.runtime
         resolved_base = normalize_openai_base_url(api_base or cfg.mllm_api_base)
+        is_google = _is_google_aistudio(resolved_base)
         resolved_key = (api_key if api_key is not None else cfg.mllm_api_key).strip()
         if not resolved_key and "127.0.0.1" not in resolved_base and "localhost" not in resolved_base:
             return {"ok": False, "models": [], "message": "请先填写 API Key 后再拉取模型列表。"}
         try:
             client = self._build_client(api_base=resolved_base, api_key=resolved_key)
             pager = await client.models.list()
-            model_ids = sorted({m.id for m in pager.data if getattr(m, "id", None)})
+            model_ids = sorted(
+                {
+                    (m.id[len("models/") :] if is_google and m.id.startswith("models/") else m.id)
+                    for m in pager.data
+                    if getattr(m, "id", None)
+                }
+            )
             return {
                 "ok": True,
                 "models": model_ids[:150],

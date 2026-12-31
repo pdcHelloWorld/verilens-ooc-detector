@@ -255,15 +255,38 @@ def test_sse_streaming_endpoint():
 def test_settings_micuapi_default_and_threshold_rounding():
     import os
     from app.config import _resolve_default_rag_threshold
+    from app.llm.client import normalize_openai_base_url
 
     primary = OPENAI_PROVIDER_PRESETS[0]
     assert primary["api_base"] == "https://api.micuapi.ai/v1"
     assert primary["vision_model"] == "deepseek-flash"
     assert primary["text_model"] == "deepseek-flash"
 
-    # Exact provider preset allowlist (Ollama/vLLM preserved)
+    # Exact provider preset allowlist (Google AI Studio free tier + Ollama/vLLM preserved)
     preset_ids = [p["id"] for p in OPENAI_PROVIDER_PRESETS]
-    assert preset_ids == ["micuapi", "dashscope", "openai", "siliconflow", "openrouter", "ollama"]
+    assert preset_ids == [
+        "micuapi",
+        "google_ai_studio",
+        "dashscope",
+        "openai",
+        "siliconflow",
+        "openrouter",
+        "ollama",
+    ]
+    g_preset = next(p for p in OPENAI_PROVIDER_PRESETS if p["id"] == "google_ai_studio")
+    assert g_preset["api_base"] == "https://generativelanguage.googleapis.com/v1beta/openai"
+    assert g_preset["vision_model"] == "gemini-3.5-flash-lite"
+    assert g_preset["text_model"] == "gemini-3.5-flash-lite"
+
+    # Google AI Studio URL auto-normalization
+    assert (
+        normalize_openai_base_url("https://generativelanguage.googleapis.com/v1beta")
+        == "https://generativelanguage.googleapis.com/v1beta/openai"
+    )
+    assert (
+        normalize_openai_base_url("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions")
+        == "https://generativelanguage.googleapis.com/v1beta/openai"
+    )
 
     # Stale V3/V4 Render env var RAG_SIMILARITY_THRESHOLD=0.22 upgrades cleanly to 0.24
     with patch.dict(os.environ, {"RAG_SIMILARITY_THRESHOLD": "0.22"}, clear=False):
@@ -291,6 +314,59 @@ def test_settings_micuapi_default_and_threshold_rounding():
             assert updated["api_key_masked"] == "sk-t...7890"
         finally:
             client.put("/api/v1/settings", json=orig_cfg)
+
+
+def test_google_aistudio_omits_temperature_and_strips_models_prefix():
+    import asyncio
+    from types import SimpleNamespace
+    from app.llm.client import mllm_client
+
+    orig_cfg = settings.runtime.model_dump()
+    captured_kwargs = {}
+
+    async def _fake_create(**kwargs):
+        captured_kwargs.update(kwargs)
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content='{"status": "ok"}'))]
+        )
+
+    async def _fake_list():
+        return SimpleNamespace(
+            data=[
+                SimpleNamespace(id="models/gemini-3.5-flash-lite"),
+                SimpleNamespace(id="models/gemini-3.6-flash"),
+            ]
+        )
+
+    fake_client = SimpleNamespace(
+        chat=SimpleNamespace(completions=SimpleNamespace(create=_fake_create)),
+        models=SimpleNamespace(list=_fake_list),
+    )
+
+    try:
+        settings.update_runtime(
+            {
+                "mllm_api_base": "https://generativelanguage.googleapis.com/v1beta/openai",
+                "mllm_api_key": "AIzaSyTestKeyForUnitTestOnly",
+                "mllm_vision_model": "models/gemini-3.5-flash-lite",
+                "mllm_text_model": "models/gemini-3.5-flash-lite",
+            }
+        )
+        with patch.object(mllm_client, "_build_client", return_value=fake_client):
+            parsed, retries = asyncio.run(
+                mllm_client.chat_json(system_prompt="sys", user_prompt="usr", use_vision=False)
+            )
+            assert parsed == {"status": "ok"}
+            assert retries == 0
+            assert captured_kwargs["model"] == "gemini-3.5-flash-lite"
+            assert "temperature" not in captured_kwargs
+
+            listed = asyncio.run(mllm_client.list_remote_models())
+            assert listed["ok"] is True
+            assert "gemini-3.5-flash-lite" in listed["models"]
+            assert "gemini-3.6-flash" in listed["models"]
+    finally:
+        settings.update_runtime(orig_cfg)
 
 
 def test_wikipedia_relevance_filter_blocks_generic_park_noise():

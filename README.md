@@ -12,9 +12,9 @@
 1. **200 条官方 NewsCLIPpings 测试池与 3,500 条六重防泄漏知识库**：
    - 基于官方 **NewsCLIPpings（Merged/Balanced）** 真实新闻原图构建 200 条 1:1 均衡测试池（保留前 60 条基准样例，固定随机种子均匀无偏新增 140 条，覆盖全部 4 类官方错配子集 `semantics_clip_text_text`、`person_sbert_text_text`、`scene_resnet_place`、`semantics_clip_text_image`）；
    - 重建 **3,500 条 VisualNews 训练集 RAG 知识库**，升级 `audit_anti_leakage()` 至六重防泄漏核验（前缀 ID、原始数字 ID、全部 12,090 个官方 val/test ID、归一化图像路径及 Jaccard≥0.70 近重复句全部 **0 重叠**），SQLite 冷启动峰值内存 **354.4 MB**（稳定低于 Render 512 MB 容器红线）。
-2. **统一 `deepseek-flash` 默认配置与状态/标签一致性修复**：
-   - 全部实验与系统默认配置统一为 OpenAI 兼容节点 **`deepseek-flash`**（支持任意 OpenAI 兼容中转站、阿里云百炼、OpenAI、SiliconFlow、OpenRouter 与本地 Ollama/vLLM 一键切换与持久化）；
-   - 修复仲裁解析中 `display_status` 与 `binary_label` 偶发不同步的工程缺陷。
+2. **统一 `deepseek-flash` 默认配置 + Google AI Studio 免费层兼容**：
+   - 论文归档实测与系统默认配置统一为 OpenAI 兼容节点 **`deepseek-flash`**，同时内置 **Google AI Studio 免费层（`gemini-3.5-flash-lite`）**、阿里云百炼、OpenAI、SiliconFlow、OpenRouter 与本地 Ollama/vLLM 快捷预设，支持一键切换、连通性测试与持久化；
+   - 针对 Google AI Studio Gemini 3.5+ OpenAI 兼容层自动补全 `/v1beta/openai`、剔除已废弃的 `temperature` 采样参数并规范化 `/models` 列表前缀，同时修复仲裁解析中 `display_status` 与 `binary_label` 偶发不同步的工程缺陷。
 3. **交互式多智能体自由拖放工作台、PDF 核查报告导出与演示级联网检索**：
    - 左侧内置真实 NewsCLIPpings 素材库（支持图片库 / 文本库 / 成对样例 / 自定义上传与关键词筛选），支持自由拖拽图片至 **`1. 视觉理解 Agent`**、拖拽配文至 **`2. 文本抽取 Agent`** 跨样本混搭；
    - 实时 SSE 驱动的节点式流水线画布、三维一致性核验矩阵、证据编号高亮联动、单模型 vs 多智能体同屏对照、**结构化中文 PDF 核查报告一键导出（`/api/v1/history/{id}/export-pdf`）**、**演示级实时联网证据检索开关（默认关闭以确保离线评测严格防泄漏）** 及论文三线表 Markdown 一键导出。

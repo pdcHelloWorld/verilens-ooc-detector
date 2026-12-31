@@ -33,6 +33,13 @@ OPENAI_PROVIDER_PRESETS = [
         "text_model": "deepseek-flash",
     },
     {
+        "id": "google_ai_studio",
+        "name": "Google AI Studio 免费层 (gemini-3.5-flash-lite)",
+        "api_base": "https://generativelanguage.googleapis.com/v1beta/openai",
+        "vision_model": "gemini-3.5-flash-lite",
+        "text_model": "gemini-3.5-flash-lite",
+    },
+    {
         "id": "dashscope",
         "name": "阿里云百炼 / 通义千问 (DashScope)",
         "api_base": "https://dashscope.aliyuncs.com/compatible-mode/v1",

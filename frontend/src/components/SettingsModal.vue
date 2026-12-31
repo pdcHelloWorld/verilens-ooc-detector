@@ -37,7 +37,7 @@
                 class="input mono"
                 placeholder="例如：https://api.micuapi.ai/v1 或自定义 OpenAI 兼容节点"
               />
-              <small class="hint">支持填写 OpenAI 兼容中转站、DashScope、OpenRouter、硅基流动或本地 Ollama/vLLM 节点。</small>
+              <small class="hint">支持填写 OpenAI 兼容中转站、Google AI Studio（免费层）、DashScope、OpenRouter、硅基流动或本地 Ollama/vLLM 节点。</small>
             </div>
 
             <div>
@@ -56,7 +56,7 @@
                   v-model="form.mllm_api_key"
                   :type="showKey ? 'text' : 'password'"
                   class="input mono"
-                  :placeholder="hasSavedKey ? '留空保持已保存的 Key，或输入新 Key 覆盖' : 'sk-...（本地 Ollama 节点可留空）'"
+                  :placeholder="hasSavedKey ? '留空保持已保存的 Key，或输入新 Key 覆盖' : 'sk-... / AIza...（本地 Ollama 节点可留空）'"
                 />
                 <button type="button" class="btn btn-sm" @click="showKey = !showKey">
                   {{ showKey ? '隐藏' : '显示' }}
@@ -89,7 +89,7 @@
                 v-model="form.mllm_vision_model"
                 list="remote-model-datalist"
                 class="input mono"
-                placeholder="deepseek-flash / qwen-vl-max / gpt-4o"
+                placeholder="deepseek-flash / gemini-3.5-flash-lite / gpt-4o"
               />
             </div>
             <div>
@@ -99,7 +99,7 @@
                 v-model="form.mllm_text_model"
                 list="remote-model-datalist"
                 class="input mono"
-                placeholder="deepseek-flash / qwen-plus / gpt-4o-mini"
+                placeholder="deepseek-flash / gemini-3.5-flash-lite / gpt-4o-mini"
               />
             </div>
           </div>
@@ -180,6 +180,13 @@ const DEFAULT_PRESETS = [
     api_base: 'https://api.micuapi.ai/v1',
     vision_model: 'deepseek-flash',
     text_model: 'deepseek-flash',
+  },
+  {
+    id: 'google_ai_studio',
+    name: 'Google AI Studio 免费层 (gemini-3.5-flash-lite)',
+    api_base: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    vision_model: 'gemini-3.5-flash-lite',
+    text_model: 'gemini-3.5-flash-lite',
   },
   {
     id: 'dashscope',
